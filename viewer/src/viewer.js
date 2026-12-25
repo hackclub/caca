@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { measure } from '@arcaege/unc';
 import { choices } from './choices.js';
-import { componentSwitch, startsOff } from './components.js';
+import { componentSwitch, startsHidden, startsOff } from './components.js';
 import { button, decorate, el, reicon, relabel, showText } from './dom.js';
 import { earlyView } from './early.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
@@ -16,11 +16,13 @@ import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { cutFace } from './section.js';
 import { shading } from './shade.js';
-import { leveller, spaceMouse } from './spacemouse/index.js';
+import { spaceMouse } from './spacemouse/index.js';
+import { isOver } from './spacemouse/view.js';
 import { speedMenu } from './speed.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
 import { treeEntries } from './tree.js';
+import { turner } from './turn.js';
 import { standing, upLabel, waysUp } from './up.js';
 
 // The viewer for one design: the parts list floating over the canvas with a
@@ -34,6 +36,13 @@ import { standing, upLabel, waysUp } from './up.js';
 
 const mounted = new WeakSet();
 const UP = new THREE.Vector3(0, 1, 0);
+// The fastest the history plays with every step shown, and how long a screen
+// shows a frame, in milliseconds.
+const EVERY_STEP = 4;
+const FRAME = 16;
+// The most of a history that is passed over at once, so that a slow design
+// still shows how it came about.
+const LEAP = 1 / 20;
 
 // Whether keys pressed there are for it. A slider has no use for letters.
 const isTyping = (target) => (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && target.type !== 'range') || target.isContentEditable;
@@ -261,7 +270,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             afterRender.forEach((step) => step());
         };
         controls.addEventListener('change', render);
-        // What a SpaceMouse moves.
+        // What the mouse turns and a SpaceMouse moves.
         const probe = new THREE.Raycaster();
         const view = {
             up: UP, target: controls.target, element: stage,
@@ -273,11 +282,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 probe.ray.copy(ray);
                 return probe.intersectObjects(meshes, false).find(kept)?.point || null;
             },
-            begin() { tween++; level.stop(); },
+            begin() { turning.stop(); },
             redraw: () => render(),
             fit: () => fit(),
         };
-        const level = leveller(view, controls);
+        const turning = turner(view);
+        turning.listen(renderer.domElement, controls, stop.signal);
 
         const model = new THREE.Group();
         three.add(model);
@@ -380,9 +390,20 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             // Not in exploded view, where the parts aren't where their joints
             // have them.
             const solves = (cluster) => !explode.on && joints.solves(cluster);
+            const poses = () => joints.clusters.map((cluster) => moved(groupsOf(cluster)[0]).elements.slice());
             return {
                 // Every cluster's pose now, against where it was drawn.
-                poses: () => joints.clusters.map((cluster) => moved(groupsOf(cluster)[0]).elements.slice()),
+                poses,
+                // For a drag the solver doesn't follow: the move, in world
+                // space, that brings the cluster back within its joint's
+                // limits, or null. Not in exploded view, nor with a unc too
+                // old to know limits.
+                limit(cluster) {
+                    if (explode.on || !joints.limit) return null;
+                    model.updateMatrixWorld(true);
+                    const back = joints.limit(poses(), cluster.index);
+                    return back ? model.matrixWorld.clone().multiply(new THREE.Matrix4().fromArray(back)).multiply(model.matrixWorld.clone().invert()) : null;
+                },
                 // Puts every cluster where `poses` says.
                 place(poses) {
                     model.updateMatrixWorld(true);
@@ -500,17 +521,17 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             showMotion();
             render();
         }
-        // A line under the toolbar saying what the joint lets the part do.
+        // A line under the toolbar saying why a part can't move as dragged.
         const motionNote = el('p', 'cad-motion');
         motionNote.hidden = true;
         stage.append(motionNote);
+        // Only for a part that can't move, or whose joint isn't followed.
         function showMotion() {
-            if (!motion || !selected) { motionNote.hidden = true; return; }
+            if (!motion || !selected || (!motion.locked && !motion.free)) { motionNote.hidden = true; return; }
             const name = motion.name ? ` (${motion.name})` : '';
             motionNote.textContent = motion.locked
                 ? `${motion.label === 'Grounded' ? 'Grounded' : `Held by its joints${name}`}: it can't move here.`
-                : motion.free ? `Joint${name} not supported here, so it moves freely.`
-                    : `${motion.label} joint${name}: moves as its joints allow, and what's joined or geared to it follows.`;
+                : `Joint${name} not supported here, so it moves freely.`;
             motionNote.hidden = false;
         }
         const changed = () => {
@@ -523,6 +544,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // grabbed (where the gizmo is) in the dragged cluster's own drawn
         // coordinates, and the cluster's pose when the drag began.
         let solving = null;
+        // Whether a drag the solver didn't follow was stopped at a limit, so
+        // the gizmo goes back onto the part when it ends.
+        let held = false;
         gizmo.addEventListener('mouseDown', () => {
             onGizmo = true;
             if (picks.length) setPicks([]);
@@ -576,6 +600,18 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                     .premultiply(object.parent.matrixWorld.clone().invert());
                 matrix.decompose(object.position, object.quaternion, object.scale);
             }
+            // Past the joint's limits: back to them, with what hangs off it.
+            const cluster = selected && mechanism ? mechanism.clusterOf(selected) : null;
+            const back = cluster && motion && !motion.locked && motion.limits ? mechanism.limit(cluster) : null;
+            if (back) {
+                for (const object of movers) object.updateMatrixWorld(true);
+                for (const object of movers) {
+                    const matrix = back.clone().multiply(object.matrixWorld)
+                        .premultiply(object.parent.matrixWorld.clone().invert());
+                    matrix.decompose(object.position, object.quaternion, object.scale);
+                }
+                held = true;
+            }
         });
         modeButtons.forEach((b) => b.addEventListener('click', () => {
             gizmo.setMode(b.dataset.cadMode);
@@ -585,6 +621,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // After a drag the solver followed, the gizmo goes back onto the
         // joint (or the part's middle), wherever the drag left it.
         gizmo.addEventListener('mouseUp', () => {
+            if (held) {
+                held = false;
+                if (selected) placePivot();
+                render();
+            }
             if (!solving) return;
             solving = null;
             const cluster = selected && mechanism ? mechanism.clusterOf(selected) : null;
@@ -1002,22 +1043,27 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             icon: icons.tree.component, object: model, onChange: changed,
         });
         tree.append(root.item);
-        // The design's size, from its bodies' and sketches' own points: the
-        // model is still empty here (its parts are added below), and the
-        // origin's axes and the grid's steps are sized from this.
+        // The design's size, from the points of the bodies that start shown, or
+        // else of all there is: the model is still empty here (its parts are
+        // added below), and the origin's axes and planes are sized from this.
         const raw = new THREE.Box3();
+        const away = startsHidden(components);
         const spread = (values, matrix = null) => {
             if (!values || values.length < 3) return;
             const box = new THREE.Box3().setFromArray(values);
             if (matrix) box.applyMatrix4(new THREE.Matrix4().fromArray(matrix));
             if (Number.isFinite(box.min.x) && Number.isFinite(box.max.x)) raw.union(box);
         };
-        for (const component of components) {
+        const spreadBodies = (wanted) => components.forEach((component, index) => {
             for (const body of component.bodies) {
                 const { of, matrix } = body.copy || { of: body };
-                spread(of.triangles, matrix);
+                if (wanted(body, index)) spread(of.triangles, matrix);
             }
-            for (const sketch of component.sketches) spread(sketch.lines);
+        });
+        spreadBodies((body, index) => !body.hidden && !away[index]);
+        if (raw.isEmpty()) {
+            spreadBodies(() => true);
+            for (const { sketches } of components) for (const sketch of sketches) spread(sketch.lines);
         }
         const span = raw.isEmpty() ? 1 : Math.max(raw.getSize(new THREE.Vector3()).length() / 4, 1e-3);
 
@@ -1322,11 +1368,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         let up = ways[0];
         const upButton = tools.querySelector('[data-cad-up]');
 
-        // From the given direction (the view's, with up as up), or the home view.
-        function fit(direction) {
-            tween++;
-            level.stop();
-            camera.up.copy(UP);
+        // From the given direction (the view's, with up as up), or the home
+        // view. `upward` is up on screen, for a view that was turned over.
+        function fit(direction, upward = UP) {
+            turning.stop();
+            camera.up.copy(upward);
             // Home is from above for a flat drawing (a DXF), else at an angle.
             const home = design.flat ? new THREE.Vector3(0, 1, 0.001) : new THREE.Vector3(1, 0.8, 1);
             const from = (direction instanceof THREE.Vector3 ? direction : home).clone().normalize();
@@ -1367,6 +1413,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             if (explode.on) explode.view = viewKey();
             render();
         }
+        // All of what is shown, from where it is looked at now.
+        const refit = () => fit(camera.position.clone().sub(controls.target), camera.up.clone());
 
         // ---- the ground grid ----
         // A square on the design's ground plane (XY for a Z-up design) a
@@ -1375,12 +1423,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // every ten. The fine lines fade out where they'd crowd, and the
         // whole square fades out towards its edge.
         const unitBase = unit === 'in' ? 2.54 : 1;
-        const minorStep = unitBase * 10 ** Math.round(Math.log10(Math.max(span * 4, 1e-3) / 20 / unitBase));
         const grid = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
             transparent: true, depthWrite: false, side: THREE.DoubleSide,
             polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4,
             uniforms: {
-                minor: { value: minorStep }, major: { value: minorStep * 10 },
+                minor: { value: 1 }, major: { value: 10 },
                 minorColor: { value: new THREE.Color() }, majorColor: { value: new THREE.Color() },
                 centre: { value: new THREE.Vector2() }, extent: { value: 1 },
                 xColor: { value: new THREE.Color(colours.x) }, otherColor: { value: new THREE.Color(colours.y) },
@@ -1445,7 +1492,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         function placeGrid(box) {
             const size = box.getSize(new THREE.Vector3());
             const centre = box.getCenter(new THREE.Vector3());
+            // By what is shown, as the box is: parts that are hidden can be far
+            // away, and would leave a design in a corner of one big square.
+            const minorStep = unitBase * 10 ** Math.round(Math.log10(Math.max(size.length(), 1e-3) / 20 / unitBase));
             const major = minorStep * 10;
+            grid.material.uniforms.minor.value = minorStep;
+            grid.material.uniforms.major.value = major;
             const extent = Math.max(major, Math.ceil((Math.max(size.x, size.z) * 0.75 + major * 0.5) / major) * major);
             const x = Math.round(centre.x / minorStep) * minorStep;
             const z = Math.round(centre.z / minorStep) * minorStep;
@@ -1455,6 +1507,41 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             grid.material.uniforms.extent.value = extent;
             upAxis.scale.setScalar(extent * 0.5);
         }
+
+        // An orthographic view zooms out without its camera going any further
+        // back, so what comes into view can be behind it, and the ground, and
+        // parts pulled out, would be cut off along a line. Standing further
+        // back changes nothing else in this view.
+        const ball = new THREE.Sphere();
+        beforeRender.push(() => {
+            if (!camera.isOrthographicCamera) return;
+            three.updateMatrixWorld();
+            const view = camera.getWorldDirection(new THREE.Vector3());
+            let nearest = Infinity;
+            let furthest = -Infinity;
+            const reach = (object) => {
+                if (!object.visible) return;
+                const { geometry } = object;
+                if (geometry) {
+                    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+                    ball.copy(geometry.boundingSphere).applyMatrix4(object.matrixWorld);
+                    const depth = ball.center.sub(camera.position).dot(view);
+                    // (One with nothing in it has no size.)
+                    if (ball.radius >= 0 && Number.isFinite(depth)) {
+                        nearest = Math.min(nearest, depth - ball.radius);
+                        furthest = Math.max(furthest, depth + ball.radius);
+                    }
+                }
+                for (const child of object.children) reach(child);
+            };
+            for (const object of [model, grid, upAxis]) reach(object);
+            const step = nearest < camera.near * 2 ? camera.near * 2 - nearest + (furthest - nearest) * 0.5 : 0;
+            if (!Number.isFinite(step) || (!step && furthest < camera.far)) return;
+            camera.position.addScaledVector(view, -step);
+            camera.far = Math.max(camera.far, (furthest + step) * 2);
+            camera.updateProjectionMatrix();
+            camera.updateMatrixWorld();
+        });
 
         // ---- the view cube ----
         // Top right: a light cube with the design's
@@ -1594,7 +1681,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         let cubeDown = null;
         const canvasOfCube = cubeRenderer.domElement;
         canvasOfCube.addEventListener('pointerdown', (event) => {
-            cubeDown = { x: event.clientX, y: event.clientY, dragged: false };
+            cubeDown = { x: event.clientX, y: event.clientY, dragged: false, drag: turning.grab() };
             canvasOfCube.setPointerCapture(event.pointerId);
         });
         canvasOfCube.addEventListener('pointermove', (event) => {
@@ -1602,18 +1689,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const dx = event.clientX - cubeDown.x;
             const dy = event.clientY - cubeDown.y;
             if (!cubeDown.dragged && Math.hypot(dx, dy) < 3) return;
-            if (!cubeDown.dragged) level.stand();
             cubeDown.dragged = true;
             cubeDown.x = event.clientX;
             cubeDown.y = event.clientY;
-            tween++;
-            const offset = camera.position.clone().sub(controls.target);
-            const turn = new THREE.Spherical().setFromVector3(offset);
-            turn.theta -= dx * 0.012;
-            turn.phi = Math.min(Math.PI - 1e-3, Math.max(1e-3, turn.phi - dy * 0.012));
-            camera.position.copy(controls.target).add(offset.setFromSpherical(turn));
             hover.visible = false;
-            controls.update();
+            cubeDown.drag(dx, dy, 0.012, event.altKey);
         });
         canvasOfCube.addEventListener('pointerup', (event) => {
             const down = cubeDown;
@@ -1626,7 +1706,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         canvasOfCube.addEventListener('pointerleave', () => { if (!cubeDown) showHover(null); });
         homeButton.addEventListener('click', () => fit());
         // The arrows turn the view 90 degrees: left and right about the
-        // vertical, up and down about the screen's horizontal.
+        // vertical, up and down about the screen's horizontal. One that is
+        // upside down stays so.
         for (const b of turnButtons) {
             b.addEventListener('click', () => {
                 const from = camera.position.clone().sub(controls.target).normalize();
@@ -1635,34 +1716,18 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                     left: [new THREE.Vector3(0, 1, 0), -Math.PI / 2], right: [new THREE.Vector3(0, 1, 0), Math.PI / 2],
                     up: [right, -Math.PI / 2], down: [right, Math.PI / 2],
                 }[b.dataset.way];
-                lookFrom(from.applyAxisAngle(axis, angle));
+                lookFrom(from.applyAxisAngle(axis, angle), isOver(view));
             });
         }
 
         // Turns the camera to look from the given direction (the view's,
-        // with up as up), keeping its distance, in a short animation.
-        let tween = 0;
-        function lookFrom(direction) {
+        // with up as up), keeping its distance, in a short animation. `over`
+        // leaves the design upside down.
+        function lookFrom(direction, over = false) {
             const to = direction.clone().normalize();
             // Straight down or up, tipped a hair so the front is at the bottom.
             if (Math.abs(to.y) > 0.9999) to.set(0, Math.sign(to.y), 1e-4).normalize();
-            const target = controls.target.clone();
-            const distance = camera.position.distanceTo(target);
-            const from = camera.position.clone().sub(target).normalize();
-            const turn = new THREE.Quaternion().setFromUnitVectors(from, to);
-            const start = performance.now();
-            const id = ++tween;
-            level.stand();
-            const step = (now) => {
-                if (id !== tween) return;
-                const t = Math.min(1, (now - start) / 300);
-                const eased = t * (2 - t);
-                const way = from.clone().applyQuaternion(new THREE.Quaternion().slerp(turn, eased));
-                camera.position.copy(target).addScaledVector(way, distance);
-                controls.update();
-                if (t < 1) requestAnimationFrame(step);
-            };
-            requestAnimationFrame(step);
+            turning.lookFrom(to, over);
         }
 
         // The orthographic frustum for the given half height at zoom 1.
@@ -1682,7 +1747,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const to = ortho ? orthographic : perspective;
             relabel(projectionButton, ortho ? 'Orthographic' : 'Perspective');
             if (from === to) return;
-            tween++;
+            turning.stop();
             const offset = from.position.clone().sub(controls.target);
             if (ortho) {
                 orthographic.zoom = 1;
@@ -2421,36 +2486,16 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             camera.updateMatrixWorld();
             return shownCorners().every((point) => {
                 const p = point.project(camera);
-                return Math.abs(p.x) <= 1.02 && Math.abs(p.y) <= 1.02 && Math.abs(p.z) <= 1;
+                return Math.abs(p.x) <= 1.02 && Math.abs(p.y) <= 1.02 && (camera.isOrthographicCamera || Math.abs(p.z) <= 1);
             });
         }
         // How the view is zoomed and aimed, whichever way it is turned.
-        const viewKey = () => [camera.isOrthographicCamera, camera.zoom, camera.position.distanceTo(controls.target).toPrecision(5),
+        const viewKey = () => [camera.isOrthographicCamera, camera.zoom, (camera.isOrthographicCamera ? camera.top : camera.position.distanceTo(controls.target)).toPrecision(5),
             ...controls.target.toArray().map((v) => v.toPrecision(5))].join();
         // Keeps parts that spread out in view, zooming out from the same
         // side; a view someone has zoomed in or moved is left alone.
         function followExplode(followed) {
-            if (followed && !inView()) fit(camera.position.clone().sub(controls.target));
-            if (!camera.isOrthographicCamera) return;
-            const ours = explode.view === viewKey();
-            // Parts can come out past the camera, which would cut them off.
-            // Standing further back changes nothing else in this view.
-            const view = camera.getWorldDirection(new THREE.Vector3());
-            let nearest = Infinity;
-            let furthest = 0;
-            for (const point of shownCorners()) {
-                const depth = point.sub(camera.position).dot(view);
-                nearest = Math.min(nearest, depth);
-                furthest = Math.max(furthest, depth);
-            }
-            const back = camera.near * 2 - nearest;
-            if (!(back > 0) || !Number.isFinite(back)) return;
-            const step = back + (furthest - nearest) * 0.5;
-            camera.position.addScaledVector(view, -step);
-            camera.far = Math.max(camera.far, (furthest + step) * 2);
-            camera.updateProjectionMatrix();
-            controls.update();
-            if (ours) explode.view = viewKey();
+            if (followed && !inView()) refit();
         }
         function applyExplode() {
             const followed = explode.view === viewKey() || inView();
@@ -2459,7 +2504,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             else if (explode.view) {
                 // Together again: back in close, if this view was framed for
                 // the parts pulled apart.
-                if (explode.view === viewKey()) fit(camera.position.clone().sub(controls.target));
+                if (explode.view === viewKey()) refit();
                 explode.view = null;
             }
             refreshSection();
@@ -2543,7 +2588,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             isolateButton.title = isolated ? 'Show everything again (I)' : 'Show only the selection (I)';
             if (overhang.on) overhang.key = '';
             // Frame what is left, from where the view is now.
-            fit(camera.position.clone().sub(controls.target));
+            refit();
         }
         isolateButton.addEventListener('click', () => setIsolate(!isolated && Boolean(selected)));
         escapes.push(() => {
@@ -2590,7 +2635,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         observer.observe(stage);
         cleanups.push(() => observer.disconnect());
         resize();
-        fit(from);
+        fit(from?.direction, from?.up);
         spaceMouse(view, stop.signal);
 
         // What each face is exactly (a cylinder of this radius, ...), for
@@ -3012,7 +3057,9 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         };
         // Played as the editors do: a step at a time from the marker, or from
         // the start when it is at the end. A long history goes faster, and a
-        // step that takes longer to work out is waited for.
+        // step that takes longer to work out is waited for. Past EVERY_STEP
+        // times the usual speed, steps are passed over to keep up instead: they
+        // come faster than a screen shows them.
         let playing = null;
         const pace = Math.max(150, Math.min(600, 30000 / total));
         const showPlaying = () => {
@@ -3033,11 +3080,22 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             const mine = playing = {};
             showPlaying();
             let next = at === total ? 0 : at + 1;
-            while (next <= total) {
-                const [shown] = await Promise.all([go(next, true, 0), new Promise((resolve) => { setTimeout(resolve, pace / speed()); })]);
+            // How many steps it is behind. The first isn't counted: a design
+            // may have to get ready for it.
+            let behind = 0;
+            for (let first = true; ; first = false) {
+                const each = pace / speed();
+                const began = performance.now();
+                const [shown] = await Promise.all([go(next, true, 0), new Promise((resolve) => { setTimeout(resolve, Math.max(each, FRAME)); })]);
                 if (destroyed || playing !== mine) return;
-                if (!shown) break;
-                next = at + 1;
+                if (!shown || at === total) break;
+                let by = 1;
+                if (speed() > EVERY_STEP && !first) {
+                    behind += (performance.now() - began) / each;
+                    by = Math.max(1, Math.min(LEAP * total, behind) | 0);
+                    behind = Math.min(1, Math.max(0, behind - by));
+                }
+                next = Math.min(total, at + by);
             }
             stop();
         };

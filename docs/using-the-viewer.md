@@ -27,13 +27,25 @@ viewer.destroy();
 
 `destroy()` stops everything and empties the element. Call it before showing another design: browsers allow a page only a few 3D views.
 
-A double click on a body in the 3D view picks it up to move, and the browser opens what it is in and scrolls to it. With the timeline rolled back it shows the body that one ends up as.
+A double click on a body in the 3D view picks it up to move, and the browser opens what it is in and scrolls to it. With the timeline rolled back it shows the body that one ends up as. In an assembly a part moves only as its joints allow, and stops where a joint's limits are reached, as unc 0.1.18 and later give them. A line under the toolbar says why when a part can't move, or when its joint isn't followed.
 
 In the browser, Shift with a click selects every body and component from the last one clicked to this one, and Ctrl (or Cmd) with a click adds one or takes it out. The switch of any of them, the buttons under the list or V then show or hide them all.
 
 Export, in the toolbar and under several selected, saves bodies as STEP, 3MF or STL: those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
 
 The keys S, O, E, I, V and F (section, overhang, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does.
+
+### Turning the view
+
+Dragging turns the design about its own up axis and about the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms.
+
+With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides, Fit and the home view stand the design up, while its arrows leave it upside down.
+
+All of this goes for circuit boards in 3D too. Some Linux desktops move the whole window when Alt is held and it is dragged: there, press Alt once the drag has begun.
+
+### Playing the history
+
+The play button goes through the timeline a step at a time, and a right click on it (or a long press) sets how fast, from 0.5× to 32×. Up to 4× every step is shown, and one that takes long to work out is waited for. Faster than that, steps are passed over where showing them all would hold it up. It always ends on the last one.
 
 ### SpaceMouse
 
@@ -51,7 +63,7 @@ The viewer looks for 3DxWare when it opens something in 3D, so that is when the 
 
 The rest is for a SpaceMouse the browser lists itself.
 
-Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes, over the top and sideways too. A view it tilted stands up again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) shows the whole model. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
+Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes, over the top and sideways too. A view it tilted is levelled again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) shows the whole model. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
 
 If your page has a Content-Security-Policy, 3DxWare needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `gamepad` and `loopback-network`.
 

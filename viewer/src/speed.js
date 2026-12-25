@@ -4,7 +4,7 @@ import { el } from './dom.js';
 // what stands for one: a long press, or the keyboard's menu key). The choice
 // is kept for the next design, on every page of the site.
 const KEY = 'cad-play-speed';
-const SPEEDS = [0.5, 1, 2, 4];
+const SPEEDS = [0.5, 1, 2, 4, 8, 16, 32];
 
 function saved() {
     try {
@@ -42,6 +42,9 @@ export function speedMenu({ opener, holder, escapes, signal }) {
     const open = () => {
         items.forEach((item, k) => item.setAttribute('aria-checked', String(SPEEDS[k] === speed)));
         menu.style.left = `${opener.offsetLeft}px`;
+        // In a low viewer it scrolls, rather than reach past the top.
+        const room = opener.getBoundingClientRect().top - (opener.closest('.cad-root')?.getBoundingClientRect().top || 0) - 8;
+        menu.style.maxHeight = `${Math.max(90, room)}px`;
         menu.hidden = false;
         items[SPEEDS.indexOf(speed)].focus({ preventScroll: true });
     };

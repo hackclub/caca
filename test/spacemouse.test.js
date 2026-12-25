@@ -4,12 +4,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { connect } from '../viewer/src/spacemouse/driver.js';
 import { follower, speedsOf, SPEEDS } from '../viewer/src/spacemouse/feel.js';
 import { isSpaceMouse } from '../viewer/src/spacemouse/gamepad.js';
 import { createSpaceMouse, driverAccess } from '../viewer/src/spacemouse/index.js';
-import { heightOf, leveller, move } from '../viewer/src/spacemouse/view.js';
+import { heightOf, move } from '../viewer/src/spacemouse/view.js';
 
 const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 const wait = (ms = 0) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -31,7 +30,6 @@ function viewOf({ perspective = false, up = [0, 1, 0], at = [0, 0, 10] } = {}) {
 }
 // Where a point of the design is on screen: x right, y up, both to 1.
 const seen = ({ camera }, point) => new THREE.Vector3(...point).project(camera);
-const facing = ({ camera, target }) => camera.position.clone().sub(target).normalize();
 // One speed on its own, by what it does to the model.
 const only = (name, speed) => ['right', 'up', 'nearer', 'pitch', 'twist', 'roll'].map((one) => (one === name ? speed : 0));
 const screenUp = ({ camera }) => new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -201,43 +199,6 @@ for (const up of [[0, 1, 0], [0, 0, 1]]) {
         const turn = view.camera.quaternion.clone();
         view.camera.lookAt(view.target);
         near(turn.angleTo(view.camera.quaternion), 0, 1e-6);
-    });
-
-    test(`the mouse takes over with no jump, with ${up[1] ? 'Y' : 'Z'} up`, async () => {
-        const dom = Object.assign(new EventTarget(), { style: {}, clientHeight: 400, clientWidth: 600, getRootNode: () => new EventTarget(), setPointerCapture() {}, releasePointerCapture() {} });
-        // Level, tilted, straight down with any side up, upside down.
-        for (const turns of [[0.3, 0.4, 0], [0.5, 0.2, 0.6], [Math.PI / 2, 0, 0], [Math.PI / 2, 0, 1], [-Math.PI / 2, 0, 2.5], [2.5, 0.3, 0.2]]) {
-            const view = viewOf({ up, at });
-            const controls = new OrbitControls(view.camera, dom);
-            controls.target = view.target;
-            const steps = [];
-            leveller(view, controls, { milliseconds: 40, later: (step) => { steps.push(step); } });
-            for (const [k, name] of ['pitch', 'twist', 'roll'].entries()) for (let n = 0; n < 10; n++) move(view, only(name, turns[k]), 0.1);
-            const before = view.camera.quaternion.clone();
-            controls.update();
-            near(before.angleTo(view.camera.quaternion), 0, 1e-5);
-            controls.dispatchEvent({ type: 'start' });
-            controls.update();
-            // Straight down it is moved by a hair, which nobody sees.
-            near(before.angleTo(view.camera.quaternion), 0, 0.005);
-
-            // Dragged a little, it follows as ever, then stands up bit by bit.
-            const offset = view.camera.position.clone().sub(view.target).applyAxisAngle(view.up, 0.02);
-            const across = new THREE.Vector3().crossVectors(view.up, offset).normalize();
-            const down = offset.angleTo(view.up) < Math.PI / 2 ? 0.02 : -0.02;
-            view.camera.position.copy(view.target).add(offset.applyAxisAngle(across, down));
-            controls.update();
-            let [last, most] = [view.camera.quaternion.clone(), 0];
-            for (let k = 0; steps.length && k < 200; k++) {
-                await wait(1);
-                steps.shift()();
-                most = Math.max(most, last.angleTo(view.camera.quaternion));
-                last = view.camera.quaternion.clone();
-            }
-            assert.ok(most < 0.6, `${turns}: ${most} at once`);
-            assert.ok(view.camera.up.equals(view.up), String(turns));
-            controls.dispatchEvent({ type: 'end' });
-        }
     });
 }
 
@@ -417,28 +378,6 @@ test('nonsense from the driver leaves the view alone', async () => {
     assert.equal(view.camera.zoom, 1);
     driver.dispatchEvent(Object.assign(new Event('message'), { data: '{' }));
     link.close();
-});
-
-test('a view the driver tilted stands up again once something else turns it', async () => {
-    const view = viewOf();
-    view.camera.up.set(1, 1, 0).normalize();
-    view.camera.lookAt(view.target);
-    const controls = Object.assign(new THREE.EventDispatcher(), { update() { view.camera.lookAt(view.target); this.dispatchEvent({ type: 'change' }); } });
-    leveller(view, controls, { milliseconds: 20, later: (step) => setTimeout(step, 1) });
-    // Zooming and panning leave it.
-    controls.dispatchEvent({ type: 'start' });
-    view.camera.position.multiplyScalar(0.5);
-    controls.update();
-    controls.dispatchEvent({ type: 'end' });
-    await wait(40);
-    assert.ok(!view.camera.up.equals(view.up));
-    controls.dispatchEvent({ type: 'start' });
-    view.camera.position.set(1, 0, 5);
-    controls.update();
-    await wait(5);
-    assert.ok(view.camera.up.y > Math.SQRT1_2);
-    await wait(60);
-    assert.ok(view.camera.up.equals(view.up));
 });
 
 // ---- on the page ----

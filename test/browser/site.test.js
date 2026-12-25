@@ -882,7 +882,7 @@ describe('the look', () => {
         const chosen = () => speeds.evaluateAll((all) => all.filter((one) => one.getAttribute('aria-checked') === 'true').map((one) => one.textContent));
         await play.click({ button: 'right' });
         await menu.waitFor();
-        assert.deepEqual(await speeds.allTextContents(), ['0.5×', '1×', '2×', '4×']);
+        assert.deepEqual(await speeds.allTextContents(), ['0.5×', '1×', '2×', '4×', '8×', '16×', '32×']);
         assert.deepEqual(await chosen(), ['1×']);
         // All of it can be seen: nothing cuts it off or covers it.
         assert.ok(await speeds.evaluateAll((all) => all.every((one) => {
@@ -1039,6 +1039,92 @@ describe('the look', () => {
         assert.deepEqual([found.start, found.at, found.inView, found.end], [['0', 0], '60', true, '1300']);
         assert.ok(found.scrolled > 10000, `the end isn't scrolled to: ${JSON.stringify(found)}`);
         assert.ok(found.median < 50, `a move takes ${found.median} ms`);
+        await page.close();
+    });
+    // How far the ground is drawn from the middle of the canvas, in pixels: up,
+    // down, left and right of it. The page's own colour goes from top to bottom,
+    // so what differs from the left edge is drawn. (All but the blue axis, which
+    // stands up from the ground.)
+    const drawnTo = async (page, canvas, name) => page.evaluate(async (shot) => {
+        const image = await createImageBitmap(await (await fetch(shot)).blob());
+        const { width, height } = image;
+        const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+        context.drawImage(image, 0, 0);
+        const { data } = context.getImageData(0, 0, width, height);
+        const [rows, columns] = [[], []];
+        const isBlue = (x) => Array.from({ length: height }, (_, y) => (y * width + x) * 4).filter((k) => data[k + 2] - data[k] > 45).length > 20;
+        const blue = new Set(Array.from({ length: width }, (_, x) => x).filter(isBlue).flatMap((x) => [x - 1, x, x + 1]));
+        for (let y = 0; y < height; y++) {
+            for (let x = 4; x < width; x++) {
+                if (blue.has(x)) continue;
+                const [here, edge] = [(y * width + x) * 4, (y * width + 1) * 4];
+                if (Math.abs(data[here] - data[edge]) + Math.abs(data[here + 1] - data[edge + 1]) + Math.abs(data[here + 2] - data[edge + 2]) > 12) { rows.push(y); columns.push(x); }
+            }
+        }
+        return { up: height / 2 - Math.min(...new Set(rows)), down: Math.max(...new Set(rows)) - height / 2, left: width / 2 - Math.min(...new Set(columns)), right: Math.max(...new Set(columns)) - width / 2 };
+    }, `data:image/png;base64,${(await canvas.screenshot({ path: `${PICTURES}/${name}.png` })).toString('base64')}`);
+    // A box, with another in a component that is hidden, far away.
+    async function boxAndFar(size) {
+        const page = await viewerPage();
+        await page.evaluate(async (stl) => {
+            const { createUnc } = await import('@arcaege/unc');
+            const { mount } = await import('/viewer/src/index.js');
+            document.getElementById('now').style.height = '600px';
+            document.head.append(Object.assign(document.createElement('style'), { textContent: '#now .cad-stage { height: 560px } #now .cad-browser, #now .cad-cube, #now .cad-tools, #now .cad-dialog { display: none }' }));
+            const design = await createUnc().open(new File([new Uint8Array(stl)], 'box.stl'));
+            const [component] = design.components;
+            const [body] = component.bodies;
+            const triangles = Float32Array.from(body.triangles, (value, k) => value + (k % 3 ? 0 : 25000));
+            design.components.push({ ...component, name: 'Far', parent: 0, off: true, bodies: [{ ...body, name: 'Far', triangles, edges: null }], sketches: [], planes: [] });
+            mount(document.getElementById('now'), { open: async () => design });
+        }, [...stlBox(size)]);
+        const canvas = page.locator('#now .cad-stage > canvas');
+        await canvas.waitFor();
+        const { x, y, width, height } = await canvas.boundingBox();
+        const drag = async (dx, dy) => {
+            await page.mouse.move(x + width / 2, y + height / 2);
+            await page.mouse.down();
+            await page.mouse.move(x + width / 2 + dx, y + height / 2 + dy, { steps: 24 });
+            await page.mouse.up();
+            await page.waitForTimeout(500);
+        };
+        return { page, canvas, height, drag };
+    }
+    test('the ground is as big as what is shown, and never cut off near you', async () => {
+        // A sheet with a ground that is big for its size, seen corner on.
+        const { page, canvas, height, drag } = await boxAndFar([45, 45, 1]);
+        await drag(0, -height * 0.04);
+        await page.mouse.wheel(0, 2000);
+        for (const name of ['ground', 'ground-upside-down']) {
+            await page.waitForTimeout(300);
+            const { up, down, left, right } = await drawnTo(page, canvas, name);
+            const said = `${name}: ${JSON.stringify({ up, down, left, right })}`;
+            assert.ok(Math.abs(up - down) < (up + down) * 0.08 && up > 20, `cut off, ${said}`);
+            assert.ok(left < height * 0.9 && right < height * 0.9, `too big, ${said}`);
+            await drag(0, height / 2);
+        }
+        await page.close();
+    });
+    test('a drag goes over the top, and with Alt any way round', async () => {
+        const { page, canvas, height, drag } = await boxAndFar([10, 20, 30]);
+        const shot = (name) => canvas.screenshot({ path: `${PICTURES}/${name}.png` });
+        const first = await shot('upright');
+        await drag(0, height / 2);
+        assert.ok(!first.equals(await shot('upside-down')));
+        // All the way round it is as it was.
+        await drag(0, height / 2);
+        const round = await shot('round');
+        assert.ok(Math.abs(round.length - first.length) < first.length * 0.02, `${first.length} and ${round.length}`);
+        await page.keyboard.down('Alt');
+        await drag(height / 6, height / 6);
+        await drag(-height / 6, height / 6);
+        const tilted = await shot('tilted');
+        await page.keyboard.up('Alt');
+        await page.waitForTimeout(500);
+        // Nothing levels it when Alt is let go, but the next drag does.
+        assert.ok(tilted.equals(await shot('tilted')));
+        await drag(6, 0);
+        assert.ok(!tilted.equals(await shot('levelled')));
         await page.close();
     });
     test('bodies that were hidden when the file was saved join the list, switched off', async () => {

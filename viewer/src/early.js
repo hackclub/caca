@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { el } from './dom.js';
 import { light } from './light.js';
 import { bodyObject, letGo } from './objects.js';
+import { turner } from './turn.js';
 import { standing } from './up.js';
 
 const HOME = new THREE.Vector3(1, 0.8, 1).normalize();
@@ -11,8 +12,8 @@ const GROWN = 1.05;
 
 // Draws the bodies of a big file as they get ready, in `stage`, until the whole
 // design is. It is only for looking: it can be turned, and that is all. Gives
-// add(bodies, { upAxis }), and stop(), which takes it away and gives the
-// direction it was looked at from, or null where nobody turned it.
+// add(bodies, { upAxis }), and stop(), which takes it away and gives how it was
+// looked at, as { direction, up }, or null where nobody turned it.
 export function earlyView(stage, paint) {
     let parts = null;
     const start = () => {
@@ -29,7 +30,10 @@ export function earlyView(stage, paint) {
         const controls = new OrbitControls(camera, renderer.domElement);
         const model = new THREE.Group();
         three.add(model);
-        const made = { three, camera, renderer, box, lights, controls, model, sphere: new THREE.Sphere(new THREE.Vector3(), 0), up: null, turned: false };
+        const gone = new AbortController();
+        const made = { three, camera, renderer, box, lights, controls, model, gone, sphere: new THREE.Sphere(new THREE.Vector3(), 0), up: null, turned: false };
+        turner({ camera, target: controls.target, up: camera.up.clone(), begin() { made.turned = true; }, redraw: render })
+            .listen(renderer.domElement, controls, gone.signal);
         controls.addEventListener('start', () => { made.turned = true; });
         controls.addEventListener('change', render);
         made.observer = new ResizeObserver(() => { size(); render(); });
@@ -88,10 +92,11 @@ export function earlyView(stage, paint) {
         },
         stop() {
             if (!parts) return null;
-            const { model, observer, controls, lights, renderer, box, camera, turned } = parts;
-            const from = turned ? camera.position.clone().sub(controls.target) : null;
+            const { model, observer, controls, gone, lights, renderer, box, camera, turned } = parts;
+            const from = turned ? { direction: camera.position.clone().sub(controls.target), up: camera.up.clone() } : null;
             parts = false;
             observer.disconnect();
+            gone.abort();
             controls.dispose();
             letGo(model);
             lights.dispose();

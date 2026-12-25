@@ -8,7 +8,8 @@ import * as THREE from 'three';
 //   bounds()    a sphere around what is drawn
 //   under(ray)  the first point on what is drawn, or null
 //   element     what the wheel is kept from while the SpaceMouse moves the view
-//   begin()     it starts to move, so anything else that turns it stops
+//   begin()     it starts to move, so anything else that turns it stops (the
+//               mouse says so too, see ../turn.js)
 //   redraw()    draws it, once the camera has been moved
 //   fit()       shows all of it again
 
@@ -47,11 +48,13 @@ export function move(view, speeds, seconds) {
 }
 
 // What turns the view next goes by the camera's up, so that is kept as it is
-// on screen. One that is level has the design's own.
-function settle(view) {
+// on screen. One that is level has the design's own, or its opposite where the
+// design is upside down.
+export function settle(view) {
     const { camera, up } = view;
-    const tilt = tiltOf(view);
-    camera.up.copy(tilt !== null && Math.abs(tilt) < 1e-4 ? up : screenUp(camera));
+    const lean = leanOf(view);
+    if (lean === null || Math.abs(lean) > 1e-4) camera.up.copy(screenUp(camera));
+    else camera.up.copy(up).multiplyScalar(isOver(view) ? -1 : 1);
     camera.updateMatrixWorld();
 }
 
@@ -121,71 +124,21 @@ export function place(view, { affine, extents, pivot }) {
     settle(view);
 }
 
-// How near to straight up or down no way is level, and how far from there a
-// view is moved to have one: a fifth of a degree, which nobody sees.
+// How near to straight up or down no way is level: a fifth of a degree, which
+// nobody sees.
 const POLE = 0.003;
-const OFF_POLE = 0.004;
 
-// How far the view is tilted sideways, in radians, or null at a pole.
-function tiltOf({ camera, up }) {
+// Whether the design is upside down on screen.
+export const isOver = ({ camera, up }) => screenUp(camera).dot(up) < -POLE;
+
+// How far the view is tilted sideways, in radians, from the nearer of the two
+// ways it is level: the design standing up, or upside down. Null at a pole.
+export function leanOf({ camera, up }) {
     const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const level = up.clone().projectOnPlane(ahead);
     if (level.length() < POLE) return null;
     level.normalize();
     const now = screenUp(camera);
-    return Math.atan2(ahead.dot(level.clone().cross(now)), level.dot(now));
-}
-
-// The SpaceMouse can tilt a view and turn it upside down, which the mouse
-// can't: it goes round what is up. So a tilted view is stood up again as
-// something else turns it, a little at a time. Gives stand(), for what turns it
-// without `controls`, and stop(), for when the SpaceMouse takes over.
-export function leveller(view, controls, { milliseconds = 250, later = requestAnimationFrame } = {}) {
-    let running = 0;
-    let pressed = null;
-    const facing = () => view.camera.position.clone().sub(view.target).normalize();
-    const isLevel = () => view.camera.up.equals(view.up);
-    // Straight down, any way round is level once it is a hair off, on the side
-    // that is at the bottom of the screen.
-    function offPole() {
-        const { camera, target, up } = view;
-        if (isLevel() || tiltOf(view) !== null) return;
-        const offset = camera.position.clone().sub(target);
-        const side = screenUp(camera).multiplyScalar(-Math.sign(offset.dot(up)) * offset.length() * OFF_POLE);
-        camera.position.copy(target).add(offset.add(side).setLength(offset.length()));
-        camera.up.copy(up);
-        camera.lookAt(target);
-    }
-    function stand() {
-        offPole();
-        if (isLevel()) return;
-        const id = ++running;
-        const tilt = tiltOf(view);
-        const start = performance.now();
-        // Longer for one that is upside down.
-        const takes = milliseconds * (1 + Math.abs(tilt) / 2);
-        const step = () => {
-            if (id !== running) return;
-            const left = 1 - Math.min(1, (performance.now() - start) / takes);
-            const ahead = facing().negate();
-            const level = view.up.clone().projectOnPlane(ahead);
-            if (left === 0 || level.length() === 0) view.camera.up.copy(view.up);
-            else view.camera.up.copy(level.normalize()).applyAxisAngle(ahead, tilt * left * left);
-            controls.update();
-            if (!isLevel()) later(step);
-        };
-        later(step);
-    }
-    controls.addEventListener('start', () => {
-        offPole();
-        pressed = facing();
-    });
-    controls.addEventListener('end', () => { pressed = null; });
-    // Panning and zooming leave a view tilted; only turning it stands it up.
-    controls.addEventListener('change', () => {
-        if (!pressed || pressed.angleTo(facing()) < 0.005) return;
-        pressed = null;
-        stand();
-    });
-    return { stand, stop() { running++; } };
+    const tilt = Math.atan2(ahead.dot(level.clone().cross(now)), level.dot(now));
+    return Math.abs(tilt) > Math.PI / 2 ? tilt - Math.sign(tilt) * Math.PI : tilt;
 }

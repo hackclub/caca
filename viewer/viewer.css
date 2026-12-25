@@ -529,6 +529,8 @@ html.cad-locked { overflow: hidden; }
     right: auto;
     bottom: calc(100% + 4 * var(--px));
     min-width: calc(84 * var(--px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 .cad-root .cad-menu-title {
     padding: calc(3 * var(--px)) calc(12 * var(--px));

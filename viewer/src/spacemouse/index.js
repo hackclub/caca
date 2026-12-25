@@ -3,8 +3,6 @@ import { follower, speedsOf } from './feel.js';
 import { padOf, wantsFit } from './gamepad.js';
 import { move } from './view.js';
 
-export { leveller } from './view.js';
-
 // A 3Dconnexion SpaceMouse moves the 3D view, if there is one. Nothing shows
 // that it can: there is no button and nothing to set. The ways are the browser's
 // list of gamepads (gamepad.js), which never makes it ask for permission, and

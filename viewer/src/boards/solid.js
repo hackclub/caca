@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { decorate, el, showText } from '../dom.js';
-import { leveller, spaceMouse } from '../spacemouse/index.js';
+import { spaceMouse } from '../spacemouse/index.js';
+import { turner } from '../turn.js';
 import { buildBoard, FINISHES, MASKS } from './board3d.js';
 import { compileBoard } from './compile.js';
 import { modelPlaces, modelReader, modelShapes } from './models.js';
@@ -65,8 +66,11 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
 
     let frame = 0;
     function render() {
-        cancelAnimationFrame(frame);
+        // One already asked for will do: putting it off each time would show
+        // nothing while two things move the view.
+        if (frame) return;
         frame = requestAnimationFrame(() => {
+            frame = 0;
             const moving = controls.update();
             renderer.render(scene, camera);
             if (moving) render();
@@ -76,7 +80,7 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
 
     const caster = new THREE.Raycaster();
     const whole = new THREE.Sphere(new THREE.Vector3(), Math.hypot(built.bounds.maxX - built.bounds.minX, built.bounds.maxY - built.bounds.minY) / 2);
-    // What a SpaceMouse moves.
+    // What the mouse turns and a SpaceMouse moves.
     const view = {
         camera, target: controls.target, up: camera.up.clone(), element: host,
         bounds: () => whole,
@@ -84,18 +88,20 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
             caster.ray.copy(ray);
             return caster.intersectObject(built.group, true)[0]?.point || null;
         },
-        begin() { moved = true; level.stop(); },
+        begin() { moved = true; turning.stop(); },
         redraw: render,
         fit() { moved = false; see('angle'); },
     };
-    const level = leveller(view, controls);
+    // It comes to rest about as panning does, by its damping.
+    const turning = turner(view, { glide: 80 });
+    turning.listen(renderer.domElement, controls, signal);
     spaceMouse(view, signal);
 
     let from = 'angle';
     // Far enough back for the whole board, clear of the list at the side.
     function see(where) {
         from = where;
-        level.stop();
+        turning.stop();
         camera.up.copy(view.up);
         const { width, height } = built.bounds.maxX ? { width: built.bounds.maxX * 2, height: built.bounds.maxY * 2 } : { width: size, height: size };
         const half = Math.tan((camera.fov * Math.PI) / 360);

@@ -25,6 +25,7 @@ Each part knows only the one above it. atlantis uses `viewer/` with its own page
 - `boards/`: circuit boards, see below. Loaded when one is opened
 - `up.js`: the turn that stands a design up, whichever axis is up in it, and what the up button goes through
 - `picking.js`: what is under the pointer. It goes by boxes around every 64 triangles and pieces of edge, since a click that looked at each of the millions in a big design held the page up
+- `turn.js`: how the mouse, a finger and the view cube turn the 3D view, and the turn to a side of it. three.js's OrbitControls only pans and zooms, as it stops at the top and the bottom
 - `spacemouse/`: a 3Dconnexion SpaceMouse. `index.js` finds one and shares it between viewers, `gamepad.js` picks it out of the browser's gamepads, `feel.js` has how fast and smooth it is, `driver.js` talks to 3Dconnexion's driver on the same computer, and `view.js` moves the camera for both. Only the driver may make a browser ask for permission, and only Chromium on a Mac, where there is no other way. WebHID always asks, so it isn't used. 3Dconnexion's own script isn't either, as its licence doesn't go with the GPL. The tests only have stand-ins for the device and the driver, so try a change with a real one too
 - `objects.js`, `tree.js`, `text.js`, `dom.js`: what those are built with
 - `progress.js`, `progress-line.js`: how far an opening is, in words and as a number, and the line and bar that show it
