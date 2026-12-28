@@ -123,9 +123,8 @@ const files = {
     search: line('M10.2 10.2 14 14', '<circle cx="6.8" cy="6.8" r="4.3" fill="none" stroke="currentColor" stroke-width="1.3"/>'),
 };
 
-// The kinds of file the Export menu saves, by their names there. A program's
-// own logo is here where its maker lets caca use it, and the rest are drawings
-// of what the file is for. docs/theming.md says where each logo is from.
+// The kinds of file the Export menu saves, by their names there.
+// docs/theming.md says where each logo is from.
 const tint = (d, shade = 0.35) => `<path d="${d}" fill="currentColor" opacity="${shade}"/>`;
 // The makers' own shapes, in the text's colour.
 const logo = (box, inner) => `<svg viewBox="${box}" width="16" height="16" aria-hidden="true"><g fill="currentColor">${inner}</g></svg>`;
