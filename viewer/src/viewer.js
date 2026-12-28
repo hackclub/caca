@@ -1910,7 +1910,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             const exportMenu = tools.querySelector('[data-cad-export-menu]');
             const heading = el('span', 'cad-menu-title');
             exportMenu.append(heading);
-            for (const [id, label, title] of FORMATS) menuItem(exportMenu, label, 'menuitem', () => exports.save(id), title);
+            for (const [id, label, title] of FORMATS) menuItem(exportMenu, label, 'menuitem', () => exports.save(id), title, icons.exports[id]);
             exportMenu.previousElementSibling.addEventListener('click', () => {
                 heading.textContent = `${whatIsSelected().length ? 'Selected' : 'All shown'}: ${bodyCount(exports.count())}`;
             });
@@ -2635,6 +2635,12 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         }
         const observer = new ResizeObserver(resize);
         observer.observe(stage);
+        // The toolbar takes as many rows as its buttons need, which depends on
+        // the width, the font and what is selected, so the view cube (and what
+        // is under it) goes below wherever it ends.
+        const toolbar = new ResizeObserver(() => stage.style.setProperty('--cad-tools-end', `${tools.offsetTop + tools.offsetHeight}px`));
+        toolbar.observe(tools);
+        cleanups.push(() => toolbar.disconnect());
         cleanups.push(() => observer.disconnect());
         resize();
         fit(from?.direction, from?.up);

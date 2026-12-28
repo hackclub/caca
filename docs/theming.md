@@ -59,7 +59,7 @@ The font is the page's.
 mount(element, { icons: { steps: { extrude: '<svg …>' }, tree: { folder: '<svg …>' } }, … });
 ```
 
-`icons.js` has the names, in five groups: `steps`, `tree`, `tools`, `play` and `files`. What you leave out keeps the viewer's own. They go in the page as markup, so never build one from a file.
+`icons.js` has the names, in six groups: `steps`, `tree`, `tools`, `play`, `files` and `exports` (by the kind of file: `step`, `x_b`, `3mf`). What you leave out keeps the viewer's own. They go in the page as markup, so never build one from a file.
 
 ## The site
 

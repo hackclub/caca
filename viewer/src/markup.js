@@ -37,7 +37,7 @@ export const markup = ({ pane = 'Browser', up = 'Which axis points up', timeline
             ${tool('data-cad-scene data-cad-projection', 'Orthographic or perspective', 'Orthographic')}
             ${tool('data-cad-scene data-cad-up', safe(up), 'Z up')}
             ${menu('display', 'How the model is drawn', 'Display')}
-            ${menu('export', 'Save the selected, or all that is shown, as STEP, 3MF or STL', 'Export')}
+            ${menu('export', 'Save the selected, or all that is shown, as another kind of file', 'Export')}
             ${menu('inspect', 'Section, overhang and exploded', 'Inspect')}
             <button type="button" class="cad-tool" data-cad-full aria-pressed="false" title="Fill the window (F)">Full page</button>
         </div>

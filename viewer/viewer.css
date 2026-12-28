@@ -60,7 +60,7 @@ html.cad-locked { overflow: hidden; }
 }
 
 /* In a narrow viewer the toolbar keeps to icons (names in the tooltips),
-   so it stays on one or two rows and clear of the view cube. */
+   so it stays on one or two rows. */
 .cad-root .cad-stage { container: cad-stage / inline-size; }
 @container cad-stage (max-width: 780px) {
     .cad-root .cad-tools > .cad-tool:has(.cad-icon) .cad-label,
@@ -332,11 +332,13 @@ html.cad-locked { overflow: hidden; }
     max-width: calc(100% - 260 * var(--px));
 }
 
-/* The view cube, with its home button at the top left. */
+/* The view cube, with its home button at the top left. It is below the toolbar,
+   which viewer.js says the end of (--cad-tools-end). */
+.cad-root .cad-stage { --cad-cube-top: max(40 * var(--px), var(--cad-tools-end, 0px) + 5 * var(--px)); }
 .cad-root .cad-cube {
     position: absolute;
     z-index: 3;
-    top: calc(40 * var(--px));
+    top: var(--cad-cube-top);
     right: calc(4 * var(--px));
     width: calc(128 * var(--px));
     height: calc(128 * var(--px));
@@ -523,6 +525,8 @@ html.cad-locked { overflow: hidden; }
     position: absolute;
     left: calc(10 * var(--px));
 }
+/* No item in this one is ever ticked, so it keeps no room for that. */
+.cad-root [data-cad-export-menu] .cad-menu-item { padding-left: calc(12 * var(--px)); }
 /* The play button's, which opens upwards. */
 .cad-root .cad-speed-menu {
     z-index: 6;
@@ -573,7 +577,7 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-panels {
     position: absolute;
     z-index: 3;
-    top: calc(172 * var(--px));
+    top: calc(var(--cad-cube-top) + 132 * var(--px));
     right: calc(8 * var(--px));
     bottom: calc(8 * var(--px));
     display: flex;
@@ -868,11 +872,9 @@ html.cad-locked { overflow: hidden; }
     .cad-root .cad-tools { max-width: calc(100% - 200 * var(--px)); }
 }
 
-/* On a phone the tools take two rows: they sit over the view cube, which
-   moves down below them and shrinks a little. */
+/* On a phone the view cube shrinks a little. */
 @media (max-width: 560px) {
-    .cad-root .cad-tools { z-index: 4; }
-    .cad-root .cad-cube { top: calc(76 * var(--px)); transform: scale(0.8); transform-origin: top right; }
+    .cad-root .cad-cube { transform: scale(0.8); transform-origin: top right; }
 }
 
 /* The button on a row that opens its properties, those panels, and the picture

@@ -247,7 +247,7 @@ a { color: inherit; text-underline-offset: 3px; }
     .view.cad-root, .view .cad-root { --cad-scale: 1.15; }
     .view .cad-root .cad-browser { width: 200px; }
     .view .cad-root .cad-status:not(.is-wide) { padding-left: 216px; }
-    .view .cad-root .cad-tools { max-width: calc(100% - 216px); }
+    .view .cad-root .cad-tools { max-width: calc(100% - 220px); }
 }
 /* The toolbar keeps to icons where its words would no longer fit. */
 @container cad-stage (max-width: 980px) {

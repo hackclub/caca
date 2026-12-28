@@ -3,8 +3,8 @@
 // lines and directions as thin lines (`way`). The colours are in viewer.css.
 //
 // A page can bring its own: mount(host, { icons: { steps, tree, tools, play,
-// files } }), each a set of SVG strings by name. What it leaves out is taken
-// from here.
+// files, exports } }), each a set of SVG strings by name. What it leaves out is
+// taken from here.
 
 const SVG = (inner) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${inner}</svg>`;
 const part = (d) => `<path class="cad-i-part" d="${d}"/>`;
@@ -123,6 +123,36 @@ const files = {
     search: line('M10.2 10.2 14 14', '<circle cx="6.8" cy="6.8" r="4.3" fill="none" stroke="currentColor" stroke-width="1.3"/>'),
 };
 
+// The kinds of file the Export menu saves, by their names there. Each is a
+// drawing of what the file is for, and none is a program's logo, as those are
+// the programs' own.
+const tint = (d, shade = 0.35) => `<path d="${d}" fill="currentColor" opacity="${shade}"/>`;
+const dot = (x, y, r = 1.3) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/>`;
+const exports = {
+    // Steps, for its name.
+    step: SVG(tint('M2 13.5V10h4V6.5h4V3h4v10.5z') + drawn('M2 13.5V10h4V6.5h4V3h4v10.5z')),
+    // A surface and the lines it is drawn with.
+    iges: SVG(tint('M1.8 11.5C3 6 5.5 3.5 9 3L14.2 7.5C10.5 8 8 10 7 14z', 0.25) + drawn('M1.8 11.5C3 6 5.5 3.5 9 3L14.2 7.5C10.5 8 8 10 7 14zM4.4 12.7C5.5 8 8 5.7 11.6 5.2M4.2 6.3 9.5 9.6')),
+    // A solid.
+    x_b: SVG(faces(0.15, 0.35, 0.6) + drawn(CUBE.outline + CUBE.front)),
+    // One part: a bracket with a hole.
+    sldprt: SVG(tint('M2.5 2.5h4v7h7v4h-11z') + drawn('M2.5 2.5h4v7h7v4h-11z') + dot(4.5, 11.5, 1.1)),
+    // Two bodies joined.
+    f3d: SVG(tint('M6 6h4v4H6z', 0.8) + drawn('M2 2h8v8H2zM6 6h8v8H6z')),
+    // A pair of compasses.
+    fcstd: line('M7.3 5 3.5 13.5M8.7 5l3.8 8.5M4.8 10.5c2 1.3 4.4 1.3 6.4 0', dot(8, 3.3, 1.8)),
+    // A curve and points it goes through.
+    '3dm': SVG(drawn('M2.5 12.5C3 1 13 15 13.5 3.5') + dot(2.5, 12.5, 1.7) + dot(8, 8, 1.7) + dot(13.5, 3.5, 1.7)),
+    // Built by hand, block on block.
+    solidcraft: SVG(tint('M5 2.5h6V8H5z', 0.6) + tint('M2 8h6v5.5H2zM8 8h6v5.5H8z', 0.2) + drawn('M5 2.5h6V8H5zM2 8h6v5.5H2zM8 8h6v5.5H8z')),
+    // A body in a camera's view, as in AR.
+    usdz: SVG(drawn('M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3', 'stroke-linecap="round"') + tint('M8 4.7 11 6.4 8 8 5 6.4z', 0.25) + tint('M5 6.4 8 8v3.3L5 9.6z', 0.5) + tint('M11 6.4 8 8v3.3l3-1.7z', 0.9)),
+    // A printer's nozzle over its layers.
+    '3mf': SVG(tint('M5 1.5h6v3L8.8 7H7.2L5 4.5z', 0.6) + drawn('M5 1.5h6v3L8.8 7H7.2L5 4.5zM4 9.5h8M2.5 11.7h11M2.5 14h11', 'stroke-linecap="round"')),
+    // Triangles.
+    stl: SVG(tint('M1.5 12.5 4.8 4 8 12.5zM8 12.5 11.2 4l3.3 8.5z', 0.45) + drawn('M4.8 4h6.4l3.3 8.5h-13zL8 12.5 11.2 4')),
+};
+
 export function iconSet(own = {}) {
-    return Object.fromEntries(Object.entries({ steps, tree, tools, play, files }).map(([group, set]) => [group, { ...set, ...own[group] }]));
+    return Object.fromEntries(Object.entries({ steps, tree, tools, play, files, exports }).map(([group, set]) => [group, { ...set, ...own[group] }]));
 }

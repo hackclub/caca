@@ -717,6 +717,31 @@ describe('the look', () => {
         }), 1, 'the toolbar wraps');
         await page.context().close();
     });
+    test('the view cube keeps clear of the toolbar, however many rows that takes', async () => {
+        const page = await visit();
+        await page.setInputFiles('#files', file('box.step', stepBox([10, 20, 30])));
+        await drawn(page);
+        // The model is in the middle, and picking it up brings more buttons.
+        const { x, y, width, height } = await page.locator('.cad-stage > canvas').boundingBox();
+        await page.mouse.dblclick(x + width / 2, y + height / 2);
+        await page.locator('.cad-tool', { hasText: 'Rotate' }).waitFor();
+        const rows = new Set();
+        for (let wide = 1500; wide >= 340; wide -= 40) {
+            await page.setViewportSize({ width: wide, height: 800 });
+            const [count, meeting] = await page.evaluate(async () => {
+                for (let k = 0; k < 3; k++) await new Promise(requestAnimationFrame);
+                const boxes = (which) => [...document.querySelectorAll(which)].filter((node) => node.offsetParent).map((node) => node.getBoundingClientRect());
+                const tools = boxes('.cad-tools .cad-tool');
+                const cube = boxes('.cad-cube-home, .cad-cube-turn, .cad-cube canvas');
+                return [new Set(tools.map(({ top }) => Math.round(top))).size,
+                    tools.filter((tool) => cube.some((one) => tool.bottom > one.top && one.bottom > tool.top && tool.right > one.left && one.right > tool.left)).length];
+            });
+            rows.add(count);
+            assert.equal(meeting, 0, `buttons are over the view cube at ${wide} pixels, in ${count} rows`);
+        }
+        assert.ok(rows.size > 1, 'the toolbar never took a second row');
+        await page.context().close();
+    });
     test('the list of files is dragged wider, and stays so', async () => {
         const page = await visit();
         const zip = file('project.zip', zipOf({ 'cad/box.step': stepBox([10, 20, 30]), 'print/box.stl': stlBox([10, 20, 30]) }));

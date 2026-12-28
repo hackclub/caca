@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { toExport } from '../viewer/src/exports.js';
+import { FORMATS, toExport } from '../viewer/src/exports.js';
+import { iconSet } from '../viewer/src/icons.js';
 
 const of = (component, name, extra = {}) => ({ component, body: { name }, shown: true, rolled: false, ...extra });
 const names = (list) => list.map(({ body }) => body.name);
@@ -35,4 +36,11 @@ describe('which bodies are exported', () => {
         assert.deepEqual(toExport([b], finished, earlier), [b]);
         assert.deepEqual(toExport([], finished, earlier), [was, gone, same]);
     });
+});
+
+it('every kind of file has an icon of its own', () => {
+    const { exports } = iconSet();
+    assert.deepEqual(Object.keys(exports), FORMATS.map(([id]) => id));
+    assert.equal(new Set(Object.values(exports)).size, FORMATS.length);
+    assert.equal(iconSet({ exports: { stl: 'mine' } }).exports.stl, 'mine');
 });
