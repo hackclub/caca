@@ -61,6 +61,21 @@ mount(element, { icons: { steps: { extrude: '<svg …>' }, tree: { folder: '<svg
 
 `icons.js` has the names, in six groups: `steps`, `tree`, `tools`, `play`, `files` and `exports` (by the kind of file: `step`, `x_b`, `3mf`). What you leave out keeps the viewer's own. They go in the page as markup, so never build one from a file.
 
+In the Export menu, only Rhino has its program's own logo:
+
+| Format | Why it has the icon it has |
+| --- | --- |
+| Rhino | McNeel's logo. The shape is [Simple Icons](https://simpleicons.org)' `rhinoceros` 16.42.0 (a CC0 set; the logo is still McNeel's trademark), in the text's colour and with nothing else changed. McNeel's staff say on its forum that others may use the logo [for plug-ins](https://discourse.mcneel.com/t/can-we-use-the-rhino-icon-in-tekla-rhino-and-revit-plug-ins/223359) and [more widely](https://discourse.mcneel.com/t/use-of-rhino-and-grasshopper-logo/202468), and its [trademark page](https://www.rhino3d.com/mcneel/trademarks/) has one-colour versions. |
+| Fusion | Ours: Autodesk lets others use its product icons [only by agreement](https://www.autodesk.com/company/legal-notices-trademarks/trademarks/guidelines-for-use). |
+| SolidWorks | Ours: its trademarks need Dassault Systèmes' [written approval](https://www.solidworks.com/terms-use). |
+| Parasolid | Ours: Siemens' marks need [a licence](https://www.siemens.com/en-us/company/digital-industries-software-trademarks/guidelines/). |
+| FreeCAD | Ours: others may use its logo [only to credit or link to FreeCAD](https://fpa.freecad.org/handbook/process/logo.html), and not changed. |
+| SolidCraft | Ours: giving its logo out in another program needs [written permission](https://github.com/bherbruck/solidcraft/blob/main/LICENSE-BRAND). |
+| OpenUSD, 3MF | Ours: OpenUSD's licence leaves out its marks, and 3MF's logo has no published SVG or terms. |
+| STEP, IGES, STL | Ours: they are standards, not programs. |
+
+If you have a maker's permission, pass its logo in `icons.exports`.
+
 ## The site
 
 A theme is one block in `site/src/themes.css`. To add one:

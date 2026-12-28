@@ -38,7 +38,7 @@ describe('which bodies are exported', () => {
     });
 });
 
-it('every kind of file has an icon of its own', () => {
+it('every kind of file has an icon that no other has', () => {
     const { exports } = iconSet();
     assert.deepEqual(Object.keys(exports), FORMATS.map(([id]) => id));
     assert.equal(new Set(Object.values(exports)).size, FORMATS.length);
