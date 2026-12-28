@@ -61,20 +61,18 @@ mount(element, { icons: { steps: { extrude: '<svg …>' }, tree: { folder: '<svg
 
 `icons.js` has the names, in six groups: `steps`, `tree`, `tools`, `play`, `files` and `exports` (by the kind of file: `step`, `x_b`, `3mf`). What you leave out keeps the viewer's own. They go in the page as markup, so never build one from a file.
 
-In the Export menu, five formats have their program's own logo and the rest have drawings of ours. The logos are in the text's colour, and are still their makers' trademarks, so using caca doesn't give you the right to use them elsewhere.
+In the Export menu, five formats have their program's own logo and the rest have drawings of ours..
 
 | Format | Why it has the icon it has |
 | --- | --- |
 | Rhino | McNeel's logo. The shape is [Simple Icons](https://simpleicons.org)' `rhinoceros` 16.42.0 (a CC0 set; the logo is still McNeel's trademark), in the text's colour and with nothing else changed. McNeel's staff say on its forum that others may use the logo [for plug-ins](https://discourse.mcneel.com/t/can-we-use-the-rhino-icon-in-tekla-rhino-and-revit-plug-ins/223359) and [more widely](https://discourse.mcneel.com/t/use-of-rhino-and-grasshopper-logo/202468), and its [trademark page](https://www.rhino3d.com/mcneel/trademarks/) has one-colour versions. |
-| Fusion | Autodesk's icon for it, with its permission. From [Rune Icons](https://github.com/Runeicons/runeicons/blob/0fcde534207fe20acbd8e3e5b1bce8f4b627fff3/public/brand-logos/fusion-360.svg) `fusion-360`; its oranges are three shades of the text's colour, its numbers are rounded, and the small letters under the F are left out. |
-| SolidWorks | The Dassault Systèmes mark that starts the SOLIDWORKS logo, with their permission. From Simple Icons 16.42.0, `dassaultsystemes`, which has it for SolidWorks too; only the colour is changed. |
-| Parasolid | Ours. Siemens has given permission to use its logo, but we found no published file of one. |
-| FreeCAD | FreeCAD's one-colour logo, with its permission. From Simple Icons 16.42.0, `freecad`; only the colour is changed. |
-| SolidCraft | SolidCraft's one-colour logo, with its permission. From [its repository](https://github.com/bherbruck/solidcraft/blob/29b585354926a202ecf4bf1c5d0054fdb0cfdfdb/assets/branding/logo/solidcraft-mark-mono-black.svg); only the colour is changed. |
+| Fusion | Autodesk's icon for it. From [Rune Icons](https://github.com/Runeicons/runeicons/blob/0fcde534207fe20acbd8e3e5b1bce8f4b627fff3/public/brand-logos/fusion-360.svg) `fusion-360`; its oranges are three shades of the text's colour, its numbers are rounded, and the small letters under the F are left out. |
+| SolidWorks | The Dassault Systèmes mark that starts the SOLIDWORKS logo. From Simple Icons 16.42.0, `dassaultsystemes`, which has it for SolidWorks too; only the colour is changed. |
+| Parasolid | Generic cube |
+| FreeCAD | FreeCAD's one-colour logo, from Simple Icons 16.42.0, `freecad`; only the colour is changed. |
+| SolidCraft | SolidCraft's one-colour logo, from [its repository](https://github.com/bherbruck/solidcraft/blob/29b585354926a202ecf4bf1c5d0054fdb0cfdfdb/assets/branding/logo/solidcraft-mark-mono-black.svg); only the colour is changed. |
 | OpenUSD, 3MF | Ours: OpenUSD's licence leaves out its marks, and 3MF's logo has no published SVG or terms. |
 | STEP, IGES, STL | Ours: they are standards, not programs. |
-
-Arca, caca's maintainer, asked these makers, apart from McNeel, and says that each gave permission.
 
 To show another logo, pass it in `icons.exports`.
 
