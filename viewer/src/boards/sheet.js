@@ -2,12 +2,14 @@ import { decorate, el } from '../dom.js';
 import { caretOf, unfold } from '../tree.js';
 import { compileSheet } from './compile.js';
 import { gridOf } from './grid.js';
+import { growing } from '../grow.js';
+import { holdOut } from '../icon-motion.js';
 import { viewKeys } from './keys.js';
 import { emptyBounds, hasArea, shapeBounds } from './model.js';
 import { describe, inOrder, plural, ruler, searchList, tabbed, toggle } from './parts.js';
 import { pickSheet, pickSheetNet } from './pick.js';
 import { SheetCanvas } from './render.js';
-import { space } from './space.js';
+import { MOVING, space } from './space.js';
 
 // A schematic, a sheet at a time. Clicking a wire or a pin follows its net, on
 // every sheet it reaches, and clicking a sheet's box opens that sheet.
@@ -46,6 +48,7 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
         panel.setAttribute('aria-label', label);
         panel.hidden = true;
         panels.append(panel);
+        growing(panel, { signal });
         return panel;
     });
     host.append(canvas, side, panels);
@@ -226,7 +229,8 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
     };
     const up = plain('Sheet above', 'Go to the sheet this one is placed on (Alt+Up)', icons.tools.up, () => open(sheets[at].parent));
     const rule = toggle('Measure', 'Measure between two points (M)', (on) => tape.turn(on));
-    const fit = plain('Fit', 'Fit the sheet to the view (Home)', icons.tools.fit, () => ground.fit(true));
+    const fit = plain('Fit', 'Fit the sheet to the view (F)', icons.tools.fit, () => fitAll());
+    const fitAll = () => { ground.fit(true); holdOut(fit, ground.isEasing); };
     open(0);
 
     // ---- the keys ----
@@ -242,24 +246,28 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
         for (const { shape, role } of sheets[at].shapes) if (role !== 'frame') shapeBounds(shape, box);
         return hasArea(box) ? box : bounds;
     };
-    const keys = {
-        ...viewKeys(ground, grid),
-        'Ctrl+Home': () => ground.zoomTo(drawnBounds(), 0.05),
-        'Page Up': turnTo(-1),
-        'Page Down': turnTo(1),
-        'Alt+Up': goUp,
-        'Alt+Backspace': goUp,
-        // The net under the pointer, and no net.
-        '`': () => {
-            const point = ground.under();
-            const net = point && pickSheetNet(sheets[at], point.x, point.y, Math.max(0.3, 4 / point.view.zoom));
-            choose(net === null ? null : { net });
-        },
-        '~': () => choose(null),
+    const light = () => {
+        const point = ground.under();
+        const net = point && pickSheetNet(sheets[at], point.x, point.y, Math.max(0.3, 4 / point.view.zoom));
+        choose(net === null ? null : { net });
     };
+    const keys = [
+        ...(sheets.length > 1 ? [{
+            title: 'Sheets',
+            keys: {
+                'Page Up': ['Sheet before', turnTo(-1)],
+                'Page Down': ['Sheet after', turnTo(1)],
+                'Alt+Up': ['Sheet above', goUp],
+                'Alt+Backspace': ['Sheet above', goUp],
+            },
+        }] : []),
+        viewKeys(ground, grid, fitAll, ['Fit what is drawn, without the page', () => ground.zoomTo(drawnBounds(), 0.05)]),
+        { title: 'Nets', keys: { '`': ['Light up the net under the pointer', light], '~': ['Let go of what is lit up', () => choose(null)] } },
+    ];
 
     return {
         keys,
+        mouse: { Click: ['Follow a net, select a symbol or open a sheet'], ...MOVING },
         tools: [up, grid.tool, decorate(rule.node, icons.tools.measure, 'M'), fit],
         summary: [sheets.length > 1 && plural(sheets.length, 'sheet'), plural(symbolRows.length, 'symbol'), netRows.length && plural(netRows.length, 'net')].filter(Boolean).join(' · '),
         repaint: () => ground.request(),

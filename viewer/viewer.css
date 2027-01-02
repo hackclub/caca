@@ -92,24 +92,24 @@ html.cad-locked { overflow: hidden; }
     font-size: calc(12 * var(--px));
 }
 
-/* Its scrollbar: a slim rounded bar with nothing behind it, brighter when the
+/* Its scrollbar, and a dialog's: a slim rounded bar with nothing behind it, brighter when the
    pointer is over the list. Firefox has only the width and the colours. */
-.cad-root .cad-browser { --cad-thumb: var(--cad-line); }
-.cad-root .cad-browser:hover,
-.cad-root .cad-browser:focus-within { --cad-thumb: var(--cad-ink-3); }
+.cad-root :is(.cad-browser, .cad-dialog-body) { --cad-thumb: var(--cad-line); }
+.cad-root :is(.cad-browser, .cad-dialog-body):hover,
+.cad-root :is(.cad-browser, .cad-dialog-body):focus-within { --cad-thumb: var(--cad-ink-3); }
 @supports (-moz-appearance: none) or (not selector(::-webkit-scrollbar)) {
-    .cad-root .cad-browser { scrollbar-width: thin; scrollbar-color: var(--cad-thumb) transparent; }
+    .cad-root :is(.cad-browser, .cad-dialog-body) { scrollbar-width: thin; scrollbar-color: var(--cad-thumb) transparent; }
 }
-.cad-root .cad-browser::-webkit-scrollbar { width: calc(10 * var(--px)); }
-.cad-root .cad-browser::-webkit-scrollbar-track { background: none; }
-.cad-root .cad-browser::-webkit-scrollbar-thumb {
+.cad-root :is(.cad-browser, .cad-dialog-body)::-webkit-scrollbar { width: calc(10 * var(--px)); }
+.cad-root :is(.cad-browser, .cad-dialog-body)::-webkit-scrollbar-track { background: none; }
+.cad-root :is(.cad-browser, .cad-dialog-body)::-webkit-scrollbar-thumb {
     min-height: calc(28 * var(--px));
     border: calc(3 * var(--px)) solid transparent;
     border-radius: calc(5 * var(--px));
     background: var(--cad-thumb) padding-box;
 }
-.cad-root .cad-browser::-webkit-scrollbar-thumb:hover,
-.cad-root .cad-browser::-webkit-scrollbar-thumb:active { background-color: var(--cad-ink-2); }
+.cad-root :is(.cad-browser, .cad-dialog-body)::-webkit-scrollbar-thumb:hover,
+.cad-root :is(.cad-browser, .cad-dialog-body)::-webkit-scrollbar-thumb:active { background-color: var(--cad-ink-2); }
 
 /* The title stays put while a long list scrolls under it. */
 .cad-root .cad-pane-title {
@@ -129,9 +129,25 @@ html.cad-locked { overflow: hidden; }
 }
 
 .cad-root .cad-pane-title::-webkit-details-marker { display: none; }
-.cad-root .cad-pane-title::before { content: "\25BE  "; }
-.cad-root .cad-browser > details:not([open]) .cad-pane-title::before { content: "\25B8  "; }
-.cad-root .cad-browser > details:not([open]) .cad-pane-title { border-bottom: 0; }
+.cad-root .cad-browser > details:not([open]) > .cad-pane-title { border-bottom: 0; }
+/* (Pressed twice in a row, it folds twice, and no text is selected.) */
+.cad-root :is(summary, .cad-caret) { -webkit-user-select: none; user-select: none; }
+/* The arrow of what folds away, which turns as it opens. */
+.cad-root summary.cad-pane-title::before,
+.cad-root summary.cad-files-row::before {
+    content: "";
+    flex: none;
+    display: inline-block;
+    box-sizing: border-box;
+    width: calc(5 * var(--px));
+    height: calc(7 * var(--px));
+    margin-right: calc(6 * var(--px));
+    border-left: calc(5 * var(--px)) solid currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.cad-root details[open]:not(.is-closing) > summary::before { transform: rotate(90deg); }
+/* (fold.js) */
+.is-sliding { overflow: hidden !important; }
 
 .cad-root .cad-browser-body {
     padding: calc(3 * var(--px)) 0;
@@ -145,7 +161,7 @@ html.cad-locked { overflow: hidden; }
 }
 
 .cad-root .cad-children { padding-left: calc(14 * var(--px)); display: none; }
-.cad-root .cad-node.is-open > .cad-children { display: block; }
+.cad-root .cad-node:is(.is-open, .is-closing) > .cad-children { display: block; }
 
 .cad-root .cad-row {
     display: flex;
@@ -212,7 +228,9 @@ html.cad-locked { overflow: hidden; }
     outline-offset: 1px;
 }
 
-.cad-root .cad-caret svg { transition: transform 120ms ease; }
+@media (prefers-reduced-motion: no-preference) {
+    .cad-root .cad-caret svg, .cad-root summary::before { transition: transform 40ms ease-out; }
+}
 .cad-root .cad-node.is-open > .cad-row .cad-caret svg { transform: rotate(90deg); }
 .cad-root .cad-node.is-leaf > .cad-row .cad-caret { visibility: hidden; }
 
@@ -300,6 +318,7 @@ html.cad-locked { overflow: hidden; }
     animation: cad-progress-slide 1.4s ease-in-out infinite;
 }
 /* Only for screen readers. */
+.cad-root .cad-aloud,
 .cad-root .cad-progress-aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @keyframes cad-progress-show { from { opacity: 0; } }
@@ -339,20 +358,22 @@ html.cad-locked { overflow: hidden; }
     position: absolute;
     z-index: 3;
     top: var(--cad-cube-top);
-    right: calc(4 * var(--px));
+    right: calc(8 * var(--px));
     width: calc(128 * var(--px));
     height: calc(128 * var(--px));
 }
 
+/* Bigger than the box its buttons go by, so that the axes have room at any angle. They reach
+   behind the buttons at some, and what is around the box is still pressed. */
 .cad-root .cad-cube canvas {
     position: absolute;
-    top: calc(12 * var(--px));
-    left: calc(12 * var(--px));
+    top: calc(-20 * var(--px));
+    left: calc(-20 * var(--px));
+    pointer-events: none;
 }
+.cad-root .cad-cube-hold { position: absolute; inset: 0; cursor: pointer; }
 
-.cad-root .cad-stage .cad-cube canvas { cursor: pointer; }
-
-/* The home button and the four turn arrows sit around the cube. */
+/* The home button and the buttons that turn and roll the view sit around the cube. */
 .cad-root .cad-cube-home,
 .cad-root .cad-cube-turn {
     position: absolute;
@@ -375,8 +396,19 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-cube-turn.is-down { bottom: 0; left: calc(55 * var(--px)); transform: rotate(180deg); }
 .cad-root .cad-cube-turn.is-left { top: calc(55 * var(--px)); left: 0; transform: rotate(-90deg); }
 .cad-root .cad-cube-turn.is-right { top: calc(55 * var(--px)); right: 0; transform: rotate(90deg); }
-.cad-root .cad-cube-home:hover,
-.cad-root .cad-cube-turn:hover { background: var(--cad-hover); color: var(--cad-pick-line); }
+/* Bent round the cube, and pressed on the arrow and not in the corner beside it. */
+.cad-root .cad-cube-turn:is(.is-clockwise, .is-anticlockwise) {
+    top: calc(7 * var(--px));
+    width: calc(24 * var(--px));
+    height: calc(22 * var(--px));
+    pointer-events: none;
+}
+.cad-root .cad-cube-turn:is(.is-clockwise, .is-anticlockwise) svg { width: 100%; height: 100%; }
+.cad-root .cad-cube-turn:is(.is-clockwise, .is-anticlockwise) path { pointer-events: auto; }
+.cad-root .cad-cube-turn.is-clockwise { right: calc(22 * var(--px)); }
+.cad-root .cad-cube-turn.is-anticlockwise { left: calc(22 * var(--px)); transform: scaleX(-1); }
+.cad-root .cad-cube-home:hover { background: var(--cad-hover); color: var(--cad-pick-line); }
+.cad-root .cad-cube-turn:is(:hover, :focus-visible) { color: var(--cad-pick-line); }
 
 .cad-root .cad-tool {
     padding: calc(3 * var(--px)) calc(9 * var(--px));
@@ -398,7 +430,8 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-icon svg { width: calc(13 * var(--px)); height: calc(13 * var(--px)); }
 .cad-root .cad-menu-item .cad-label { flex: 1; }
 .cad-root .cad-tool kbd,
-.cad-root .cad-menu-item kbd {
+.cad-root .cad-menu-item kbd,
+.cad-root .cad-shortcuts kbd {
     display: inline-block;
     min-width: calc(15 * var(--px));
     padding: 0 calc(3 * var(--px));
@@ -626,10 +659,25 @@ html.cad-locked { overflow: hidden; }
     pointer-events: none;
 }
 
+/* The box that selects bodies. Dotted, it takes what it touches. */
+.cad-root .cad-sweep {
+    position: absolute;
+    z-index: 1;
+    box-sizing: border-box;
+    border: 1.5px solid var(--cad-pick-line);
+    background: color-mix(in srgb, var(--cad-pick-line) 10%, transparent);
+    pointer-events: none;
+}
+.cad-root .cad-sweep.is-touching { border-style: dotted; border-width: 2px; }
+.cad-root .cad-sweep[hidden] { display: none; }
+
 .cad-root .cad-dialog {
+    display: flex;
     flex: 0 1 auto;
+    flex-direction: column;
+    box-sizing: border-box;
     min-height: 0;
-    overflow-y: auto;
+    overflow: hidden;
     pointer-events: auto;
     border: 1px solid var(--cad-line);
     border-radius: 4px;
@@ -684,7 +732,17 @@ html.cad-locked { overflow: hidden; }
 }
 
 .cad-root .cad-dialog-close:hover { background: var(--cad-hover); }
-.cad-root .cad-dialog-body { padding: calc(6 * var(--px)) calc(10 * var(--px)) calc(8 * var(--px)); }
+/* In a dialog too tall for its place this scrolls, and the title stays. */
+.cad-root .cad-dialog-body {
+    flex: 0 1 auto;
+    min-height: 0;
+    padding: calc(6 * var(--px)) calc(10 * var(--px)) calc(8 * var(--px));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+}
+/* (grow.js) */
+.cad-root .is-growing > .cad-dialog-body { overflow: hidden; }
+.cad-root .cad-dialog > :not(.cad-dialog-body) { flex: none; }
 .cad-root .cad-params { margin: 0; }
 
 .cad-root .cad-param {
@@ -719,6 +777,46 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-dialog-empty,
 .cad-root .cad-dialog-note { margin: calc(4 * var(--px)) 0 0; color: var(--cad-ink-2); }
 .cad-root .cad-dialog-note { margin-top: calc(8 * var(--px)); font-size: calc(11 * var(--px)); color: var(--cad-ink-3); }
+
+/* The list of keyboard shortcuts, in the middle and over all the rest. */
+.cad-root .cad-shortcuts {
+    position: absolute;
+    z-index: 7;
+    inset: calc(8 * var(--px));
+    box-sizing: border-box;
+    width: min(660 * var(--px), calc(100% - 16 * var(--px)));
+    height: fit-content;
+    max-height: calc(100% - 16 * var(--px));
+    margin: auto;
+    background: var(--cad-panel-solid);
+    color: var(--cad-ink);
+}
+.cad-root .cad-shortcuts .cad-dialog-body { padding-top: 0; }
+.cad-root .cad-shortcuts .cad-dialog-body:focus { outline: 0; }
+.cad-root .cad-shortcuts-groups { column-gap: calc(28 * var(--px)); }
+@container cad-stage (min-width: 641px) {
+    .cad-root .cad-shortcuts-groups { columns: 2; }
+}
+.cad-root .cad-shortcuts-group { break-inside: avoid; padding-top: calc(8 * var(--px)); }
+.cad-root .cad-shortcuts .cad-board-heading { margin-top: 0; color: var(--cad-ink); }
+.cad-root .cad-shortcuts .cad-param { align-items: baseline; }
+.cad-root .cad-shortcuts .cad-param dd { display: block; color: var(--cad-ink-3); text-align: right; }
+.cad-root .cad-shortcut { white-space: nowrap; }
+.cad-root .cad-shortcuts kbd { opacity: 1; font-size: calc(10.5 * var(--px)); }
+/* Its button is no use without a keyboard, though ? still opens it where a tablet has one. */
+@media (hover: none) and (pointer: coarse) { .cad-root .cad-shortcuts-open { display: none; } }
+/* Its icon fills in, from the bottom up, for as long as the list is open, with its keys cut
+   out of it. Those of Export and Inspect do too, and Inspect's also while one of its tools
+   is on. (Not only in the viewer: a page's own button can have it, and give the colour
+   it is on.) */
+.cad-key-fill { fill: currentColor; stroke: none; transform: scaleY(0); transform-box: fill-box; transform-origin: 50% 100%; }
+button[aria-expanded="true"] .cad-key-fill,
+.cad-tool-menu:has([role="menuitemcheckbox"][aria-checked="true"]) > button .cad-key-fill { transform: none; }
+button[aria-expanded="true"] .cad-key { stroke: var(--cad-key-cut, var(--cad-panel-solid, Canvas)); }
+@media (prefers-reduced-motion: no-preference) {
+    .cad-key-fill { transition: transform 130ms ease-out; }
+    .cad-key { transition: stroke 60ms ease 50ms; }
+}
 
 /* Non-numeric settings. */
 .cad-root .cad-settings { margin-bottom: calc(4 * var(--px)); padding-bottom: calc(4 * var(--px)); border-bottom: 1px solid var(--cad-line-soft); }
@@ -1017,8 +1115,7 @@ html.cad-locked { overflow: hidden; }
 }
 .cad-root summary.cad-files-row { cursor: pointer; list-style: none; }
 .cad-root summary.cad-files-row::-webkit-details-marker { display: none; }
-.cad-root summary.cad-files-row::before { content: "\25B8"; width: calc(10 * var(--px)); color: var(--cad-ink-3); }
-.cad-root .cad-files-folder[open] > summary.cad-files-row::before { content: "\25BE"; }
+.cad-root summary.cad-files-row::before { margin: 0 calc(3 * var(--px)) 0 calc(2 * var(--px)); color: var(--cad-ink-3); }
 .cad-root .cad-files-row svg { flex-shrink: 0; width: calc(16 * var(--px)); height: calc(16 * var(--px)); }
 .cad-root button.cad-files-row { cursor: pointer; }
 .cad-root .cad-files-row:hover { background: var(--cad-hover); }
@@ -1046,6 +1143,8 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-files-size { margin-left: auto; padding-left: calc(12 * var(--px)); font-size: calc(11 * var(--px)); color: var(--cad-ink-3); }
 
 .cad-root .cad-files-preview[hidden] { display: none; }
+/* (What the list of shortcuts is over.) */
+.cad-root .cad-file { position: relative; }
 .cad-root .cad-file-head {
     display: flex;
     align-items: baseline;
@@ -1086,6 +1185,7 @@ html.cad-locked { overflow: hidden; }
 }
 .cad-root .cad-files-search {
     display: flex;
+    background: var(--cad-field, none);
     flex: 1 1 calc(150 * var(--px));
     align-items: center;
     gap: calc(6 * var(--px));
@@ -1115,6 +1215,7 @@ html.cad-locked { overflow: hidden; }
 @media (pointer: coarse) { .cad-root .cad-files-search input { font-size: 16px; } }
 .cad-root .cad-files-tabs {
     display: flex;
+    background: var(--cad-field, none);
     flex: 1 1 calc(150 * var(--px));
     height: calc(28 * var(--px));
     border: 1px solid var(--cad-line);
@@ -1134,7 +1235,7 @@ html.cad-locked { overflow: hidden; }
     border: 0;
     cursor: pointer;
 }
-.cad-root button.cad-files-tab:hover { background: var(--cad-hover); }
+.cad-root button.cad-files-tab:hover { background: var(--cad-hover); color: var(--cad-ink); }
 .cad-root button.cad-files-tab[aria-selected="true"] { color: var(--cad-panel-solid); background: var(--cad-ink); }
 .cad-root button.cad-files-tab:focus-visible { outline: 2px solid var(--cad-pick-line); outline-offset: -2px; }
 
@@ -1447,3 +1548,33 @@ html.cad-locked { overflow: hidden; }
     .cad-root .is-busy::before { animation-duration: 2.4s; }
 }
 .cad-root .is-busy .cad-icon { display: none; }
+
+/* What the pointer is on answers at once, and lets go a little slower. (Not in the 3D view,
+   where what lights up is drawn.) */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .cad-root :is(button, .cad-row, .cad-info, .cad-step, .cad-menu-item, .cad-files-row, .cad-board-tab, .cad-board-check, .cad-board-row, .cad-bom-table tbody tr) {
+        transition: 140ms ease-out;
+        transition-property: color, background-color, border-color, opacity;
+    }
+    .cad-root :is(button, .cad-row, .cad-info, .cad-step, .cad-menu-item, .cad-files-row, .cad-board-tab, .cad-board-check, .cad-board-row, .cad-bom-table tbody tr):hover { transition-duration: 50ms; }
+    .cad-root .cad-tool .cad-icon { transition: transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+    .cad-root .cad-tool:hover:not(:disabled) .cad-icon { transform: scale(1.12); }
+}
+
+/* Dialogs and menus come up quickly and go quicker still, already closed as they do. (A browser
+   that can't wait with display has them there and gone at once.) */
+@media (prefers-reduced-motion: no-preference) {
+    .cad-root :is(.cad-dialog, .cad-menu) {
+        transition: opacity 120ms ease-out, transform 120ms cubic-bezier(0.2, 0.9, 0.3, 1), display 120ms allow-discrete;
+    }
+    .cad-root :is(.cad-dialog, .cad-menu)[hidden] { opacity: 0; transform: scale(0.97); pointer-events: none; transition-duration: 80ms; }
+    @starting-style {
+        .cad-root :is(.cad-dialog, .cad-menu):not([hidden]) { opacity: 0; transform: scale(0.94); }
+    }
+    /* They grow from where they are attached. */
+    .cad-root .cad-panels > .cad-dialog { transform-origin: 50% 100%; }
+    .cad-root .cad-menu { transform-origin: 100% 0; }
+    .cad-root .cad-speed-menu { transform-origin: 0 100%; }
+    /* One that makes way for another is gone at once, or the two would be there together. */
+    .cad-root .cad-panels:has(> .cad-dialog:not([hidden])) > .cad-dialog[hidden] { transition: none; }
+}

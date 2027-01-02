@@ -138,6 +138,30 @@ describe('the list of files', () => {
         await page.context().close();
     });
 
+    test('/ goes to the search box, and is in the list of shortcuts', async () => {
+        const page = await visit();
+        await open(page, PROJECT);
+        await drawn(page);
+        await page.locator('.cad-stage > canvas').hover();
+        await page.keyboard.press('Shift+?');
+        await page.locator('.cad-shortcuts').getByText('Search the files').waitFor();
+        await page.keyboard.press('/');
+        const box = page.getByRole('searchbox', { name: 'Search 21 files' });
+        assert.ok(await box.evaluate((node) => node === document.activeElement));
+        await page.locator('.cad-shortcuts').waitFor({ state: 'hidden' });
+        assert.equal(await box.inputValue(), '');
+        // In the box it is a letter like any other.
+        await page.keyboard.type('cad/lid');
+        assert.equal(await box.inputValue(), 'cad/lid');
+        // A file with no keys of its own has the list for that, and the button stays.
+        await box.fill('main.cpp');
+        await box.press('Enter');
+        await page.locator('.cad-file-text').waitFor();
+        await page.locator('.bar #shortcuts').click();
+        await page.locator('.cad-shortcuts').getByText('Search the files').waitFor();
+        assert.deepEqual(page.wrong, []);
+        await page.context().close();
+    });
     test('searching looks through all files, from either tab', async () => {
         const page = await visit();
         await open(page, PROJECT);

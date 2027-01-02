@@ -1,5 +1,5 @@
 /* The site's themes. A theme is one block of these variables: add a block
-   here and an <option> in index.html, and the page, the viewer and the 3D view
+   here and its name in theme-choice.js, and the page, the viewer and the 3D view
    all follow. docs/theming.md says what each one colours. */
 
 :root,
@@ -20,10 +20,10 @@
     --shadow: 0 1px 4px rgba(20, 38, 31, 0.18);
     --edge: #14261f;
     --wire: #1f4a3b;
+    --cube: #e7ece9;
+    --cube-rim: #c4cec9;
     --grid: #bccac3;
     --grid-major: #9db0a7;
-    --cube: #f6f9f7;
-    --cube-rim: #d3ded8;
     --code-note: #5f7268;
     --code-word: #a3271a;
     --code-text: #2f6b2c;
@@ -49,10 +49,10 @@
     --shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
     --edge: #0a0d10;
     --wire: #d3dfe9;
+    --cube: #36424d;
+    --cube-rim: #4a5864;
     --grid: #3a4651;
     --grid-major: #4b5863;
-    --cube: #d9dfe4;
-    --cube-rim: #b7c0c8;
     --code-note: #93a3b0;
     --code-word: #ff9a87;
     --code-text: #a5d49a;
@@ -80,10 +80,10 @@
         --shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
         --edge: #0a0d10;
         --wire: #d3dfe9;
+        --cube: #36424d;
+        --cube-rim: #4a5864;
         --grid: #3a4651;
         --grid-major: #4b5863;
-        --cube: #d9dfe4;
-        --cube-rim: #b7c0c8;
         --code-note: #93a3b0;
         --code-word: #ff9a87;
         --code-text: #a5d49a;
@@ -106,6 +106,7 @@
     --cad-ink-2: var(--ink-2);
     --cad-ink-3: var(--ink-3);
     --cad-hover: var(--paper-2);
+    --cad-field: var(--film);
     --cad-pick: var(--red-soft);
     --cad-pick-line: var(--red);
     --cad-warn: var(--ink-2);
@@ -117,12 +118,10 @@
     --cad-3d-picked: var(--red);
     --cad-3d-measured: var(--red);
     --cad-3d-hover: var(--red);
-    --cad-3d-grid: var(--grid);
-    --cad-3d-grid-major: var(--grid-major);
     --cad-3d-cube: var(--cube);
     --cad-3d-cube-rim: var(--cube-rim);
-    --cad-3d-cube-edge: var(--ink-3);
-    --cad-3d-cube-text: #22332c;
+    --cad-3d-grid: var(--grid);
+    --cad-3d-grid-major: var(--grid-major);
     /* A schematic is on paper: in KiCad's own colours in the light theme. */
     --cad-sheet-paper: light-dark(#ffffff, #1b242c);
     --cad-sheet-desk: light-dark(#d3ddd8, #2b3742);

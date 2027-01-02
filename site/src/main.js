@@ -129,8 +129,9 @@ async function show(files, signal, repo = null) {
     say('');
     start.hidden = true;
     view.hidden = false;
-    // Already the whole page, so no full-page button.
-    const options = { fullPage: false, starting: 'Opening…', renderText, partModels };
+    // Already the whole page, so no full-page button, and the one for the
+    // shortcuts is in the bar.
+    const options = { fullPage: false, shortcutsButton: at('shortcuts'), starting: 'Opening…', renderText, partModels };
     const one = entries.length === 1 && !isArchive(entries[0]) ? entries[0] : null;
     view.classList.toggle('is-one', Boolean(one));
     if (one) {

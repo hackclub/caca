@@ -1,6 +1,8 @@
 # The tests are off here, as they took too long: run them before pushing.
 # On main and on version tags, publishes the Docker image and
 # the static site; on version tags (v0.1.1), the viewer to npm as well.
+#
+# Hack Club's repo runs on Depot's machines. A fork has none, so it runs on GitHub's.
 name: Build
 
 on:
@@ -37,7 +39,7 @@ jobs:
 
   image:
     # needs: test
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository_owner == 'hackclub' && 'depot-ubuntu-24.04-8' || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
@@ -92,7 +94,7 @@ jobs:
   static:
     if: github.event_name != 'pull_request'
     # needs: test
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository_owner == 'hackclub' && 'depot-ubuntu-latest' || 'ubuntu-latest' }}
     permissions:
       contents: write
     steps:
@@ -127,7 +129,7 @@ jobs:
   pages:
     if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
     needs: static
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository_owner == 'hackclub' && 'depot-ubuntu-latest' || 'ubuntu-latest' }}
     permissions:
       pages: write
       id-token: write
@@ -142,6 +144,7 @@ jobs:
   npm:
     if: startsWith(github.ref, 'refs/tags/v')
     # needs: test
+    # npm only gives a package its provenance from GitHub's own runners.
     runs-on: ubuntu-latest
     permissions:
       contents: read

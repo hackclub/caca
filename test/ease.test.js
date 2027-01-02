@@ -64,3 +64,13 @@ test('it can be left where it is, or be there at once', () => {
     frame(60_000);
     assert.deepEqual(drawn.at(-1), { at: [1], last: true });
 });
+
+test('the last of the way, which nobody sees, is known from the rest', () => {
+    const { easing, draw, frame } = setUp();
+    assert.equal(easing.isSeen, false);
+    // (One that is as good as there doesn't count.)
+    easing.go([0, 5 + 1e-15], [1, 5], draw);
+    let [seen, all] = [0, 0];
+    while (easing.on) { frame(); all++; if (easing.isSeen) seen++; }
+    assert.ok(seen > all * 0.4 && seen < all * 0.65, `${seen} of ${all} frames`);
+});

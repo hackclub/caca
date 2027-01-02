@@ -39,3 +39,8 @@ export function button(className, html, title) {
     node.setAttribute('aria-label', title);
     return node;
 }
+
+/** How much of a view this wide to leave to the list at its side: none where little would be left. */
+export function roomFor({ offsetWidth }, whole) {
+    return offsetWidth && (offsetWidth < whole * 0.45 || whole - offsetWidth >= 360) ? offsetWidth + 8 : 0;
+}

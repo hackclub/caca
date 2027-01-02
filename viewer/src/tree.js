@@ -1,12 +1,17 @@
 import { button, el } from './dom.js';
+import { keepUnselected, slide } from './fold.js';
+import { moveEye } from './icon-motion.js';
 
 // The arrow that opens and closes `item`, a .cad-node, over its .cad-children.
 export function caretOf(item, label, icon, open = true) {
     const caret = button('cad-caret', icon, open ? `Collapse ${label}` : `Expand ${label}`);
-    caret.addEventListener('click', () => {
+    keepUnselected(caret);
+    caret.addEventListener('click', (event) => {
         const isOpen = item.classList.toggle('is-open');
         caret.title = `${isOpen ? 'Collapse' : 'Expand'} ${label}`;
         caret.setAttribute('aria-label', caret.title);
+        // (Opened to show a row in it, that is there at once.)
+        if (event.isTrusted) slide(item, caret.parentElement, isOpen);
     });
     item.classList.toggle('is-open', open);
     return caret;
@@ -45,7 +50,7 @@ export function treeEntries(icons, { switched = () => {} } = {}) {
             bulb.addEventListener('click', () => {
                 const was = object.visible;
                 object.visible = !was;
-                sync();
+                moveEye(bulb, sync);
                 switched(row, { get visible() { return object.visible; }, set visible(on) { object.visible = on; sync(); } }, was, onChange);
                 onChange();
             });

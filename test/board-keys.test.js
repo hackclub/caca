@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dotsAlong, GRIDS, pitchAt } from '../viewer/src/boards/grid.js';
-import { keyOf, press } from '../viewer/src/boards/keys.js';
+import { press } from '../viewer/src/boards/keys.js';
 import { nextCopper } from '../viewer/src/boards/layers.js';
+import { keyOf } from '../viewer/src/keys.js';
 
 const pressed = (key, more = {}) => ({ key, ...more });
 
@@ -47,12 +48,13 @@ test('keys go by the names KiCad gives them', () => {
 
 test('a key does its one thing, and once when it is held down', () => {
     const did = [];
-    const keys = { H: () => did.push('H'), '+': () => did.push('+') };
+    const keys = [{ title: 'Layers', keys: { H: ['Inactive layers', () => did.push('H')], '+': ['Next layer', () => did.push('+')], Esc: ['Only in the list'] } }];
     assert.ok(press(pressed('h'), keys));
     assert.ok(press(pressed('h', { repeat: true }), keys));
     assert.ok(press(pressed('+', { repeat: true }), keys));
     assert.equal(press(pressed('h', { ctrlKey: true }), keys), false);
     assert.equal(press(pressed('x'), keys), false);
+    assert.equal(press(pressed('Esc'), keys), false);
     assert.deepEqual(did, ['H', '+']);
 });
 

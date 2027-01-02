@@ -20,7 +20,7 @@ const READERS = 2;
 // says whether there is anything to open. `notes` is how many Markdown files to
 // look through for links. `isArchive(entry)` says which are zips still to be
 // opened, whose files aren't known. Returns { select(entry), update(entries, added),
-// tree(), destroy() }.
+// tree(), search(), destroy() }.
 export function filesSidebar(pane, tree, { entries, suggested, icons, show, can, isArchive, sizeText, notes }) {
     // Paths go without the folder that everything is in.
     let base = 0;
@@ -186,7 +186,8 @@ export function filesSidebar(pane, tree, { entries, suggested, icons, show, can,
     const field = el('label', 'cad-files-search');
     field.innerHTML = icons.files.search;
     const input = el('input');
-    Object.assign(input, { type: 'search', autocomplete: 'off', spellcheck: false });
+    Object.assign(input, { type: 'search', autocomplete: 'off', spellcheck: false, title: 'Search the files (/)' });
+    input.setAttribute('aria-keyshortcuts', '/');
     function count() {
         const all = `Search ${entries.length.toLocaleString()} files`;
         input.placeholder = all;
@@ -306,6 +307,11 @@ export function filesSidebar(pane, tree, { entries, suggested, icons, show, can,
             query = '';
             view = 'all';
             draw();
+        },
+        // Goes to the search box, with what is in it selected to be typed over.
+        search() {
+            input.focus();
+            input.select();
         },
         // Marks the file being shown, and brings it into the view.
         select(entry) {

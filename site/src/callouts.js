@@ -2,6 +2,8 @@
 // a title of its own if one follows, and folded away if a - does (or open, but
 // foldable, if a + does).
 
+import { foldable } from '@arcaege/caca';
+
 // The five looks, and the other names Obsidian has for each.
 const LOOKS = {
     note: ['info', 'todo', 'abstract', 'summary', 'tldr', 'example', 'quote', 'cite'],
@@ -55,5 +57,6 @@ export function callouts(page) {
         head.append(title);
         box.append(head, ...quote.childNodes);
         quote.replaceWith(box);
+        if (said[2]) foldable(box);
     }
 }

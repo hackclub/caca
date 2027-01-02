@@ -22,6 +22,7 @@ viewer.destroy();
 | `app` | what to say about the program it comes from. `kindOf(name).app` picks one by file name; `programs.js` lists what one holds, so you can write your own |
 | `icons` | your own icons, see [theming.md](theming.md) |
 | `fullPage` | `false` leaves out the full-page button, for a viewer that is the page already. Its keys then work wherever the pointer is |
+| `shortcutsButton` | a button of your page's that opens the [list of keyboard shortcuts](#keyboard-shortcuts), in place of the one in the toolbar. The viewer shows it, and hides it again when it is destroyed or shows a file that has none |
 | `starting` | the first thing it says, "Downloading…" unless you change it |
 | `onSummary(text)` | told what the design holds ("3 bodies · 12 timeline steps"), for a line of your own |
 
@@ -37,7 +38,7 @@ In the browser, Shift with a click selects every body and component from the las
 
 Export, in the toolbar and under several selected, saves bodies as STEP, IGES, Parasolid, SolidWorks, Fusion, FreeCAD, Rhino, SolidCraft, OpenUSD, 3MF or STL (all but the last two need unc 0.2.0): those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
 
-The keys G, S, O, E, I, V and F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does. So do Ctrl (or Cmd) with A, which selects every body that is shown, Ctrl+Z, which takes back the last thing done: a move of a part, Reset, or something hidden or shown, with V, its switch or the buttons under the list. What was hidden in one go comes back in one go. Ctrl+Shift+Z or Ctrl+Y does it again. Isolating isn't among these: I does that, and undoes it. H shows and hides the labels while the tolerances are shown.
+The keys G, S, O, E, I, V, F and Shift+F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, fit, full page) work while the pointer is over the viewer. The viewer hears them before the page does. So do Ctrl (or Cmd) with A, which selects every body that is shown, Ctrl+Z, which takes back the last thing done: a move of a part, Reset, or something hidden or shown, with V, its switch or the buttons under the list. What was hidden in one go comes back in one go. Ctrl+Shift+Z or Ctrl+Y does it again. Isolating isn't among these: I does that, and undoes it. H shows and hides the labels while the tolerances are shown. The keys work too while the keyboard is in the viewer, and Esc closes or lets go of one thing at a time, and then leaves full page, wherever the pointer is.
 
 ### Tolerances
 
@@ -70,15 +71,27 @@ This is the gap as it is drawn in the file: it knows nothing of the tolerances o
 
 Dragging turns the design around the point under the pointer, which stays there, as in Onshape. A drag that starts past the design turns it around the middle of what is shown, or, up close, of the part of it in view. The view cube does too. The view doesn't jump when a new point is chosen. To turn something around a point, start the drag on it.
 
-It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms, 8% a step.
+It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Ctrl or Cmd with a drag, moves it, and the wheel zooms, 8% a step. So does a drag with the middle button.
 
-With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides, Fit and the home view stand the design up, while its arrows leave it upside down.
+With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides and the home view stand the design up, while its arrows leave it upside down.
+
+A drag with Shift selects bodies with a box. Dragged to the right, the box has a solid line and takes the bodies that are all inside it. Dragged to the left, it has a dotted line and takes each body it touches. Bodies behind others count, and those that are hidden or cut away don't. What it would take lights up on the way, and Esc gives it up. With nothing in it, nothing is selected. While Tolerances is open it picks the bodies to check. In a board in 3D, Shift with a drag still moves the view.
+
+Several bodies that are selected, here or in the browser, are lit up in the view.
+
+The buttons round the view cube work as Onshape's do. The four arrows turn the view and the two bent ones roll it, by 15° at a press, by 90° with Shift and by 5° with Ctrl (or Cmd). Presses add up. In a rolled view, or straight from above, the arrows go to what is on their side of the screen, and the next drag levels it, as after a free turn.
+
+Fit, or F, zooms and moves the view until what is selected fills it, or all that is shown where nothing is, and leaves it turned as it was. It eases there, unless the system asks for less motion. A face, edge or point that was clicked stands for its body, as with V. The design goes in the middle of what the browser leaves free. The home button of the view cube turns and moves back to the first view of all of it, as smoothly.
+
+The arrow keys take the view round the design for as long as they are held, the way the arrows at the view cube do: Right goes round to its right side. Two at once go slantwise, and Shift goes three times as fast. They stay with what moves by them when it has the keyboard: the timeline's marker, a slider, or a file in the list.
 
 All of this goes for circuit boards in 3D too. Some Linux desktops move the whole window when Alt is held and it is dragged: there, press Alt once the drag has begun.
 
 ### Playing the history
 
 The play button goes through the timeline a step at a time, and a right click on it (or a long press) sets how fast, from 0.5× to 32×. Up to 4× every step is shown, and one that takes long to work out is waited for. Faster than that, steps are passed over where showing them all would hold it up. It always ends on the last one.
+
+Once the marker was clicked, or Tab has reached it, ← and → go a step back or on, and Home and End to either end.
 
 ### SpaceMouse
 
@@ -96,7 +109,7 @@ The viewer looks for 3DxWare when it opens something in 3D, so that is when the 
 
 The rest is for a SpaceMouse the browser lists itself.
 
-Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes and the middle of the view, over the top and sideways too. A view it tilted is levelled again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) shows the whole model. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
+Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes and the middle of the view, over the top and sideways too. A view it tilted is levelled again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) fits the view as F does. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
 
 If your page has a Content-Security-Policy, 3DxWare needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `gamepad` and `loopback-network`.
 
@@ -160,7 +173,7 @@ Where things overlap, a click picks the smallest. An interactive BOM shows one s
 
 A schematic's sheets are a tree, each under the one it is placed on. The arrow beside a sheet folds away what is under it, and going to a sheet inside opens it again.
 
-The left, the middle and the right button all drag the view, and the wheel zooms. Shift with a right click still opens the browser's menu. These keys work while the pointer is over the viewer. But for the last three rows they are KiCad's own:
+The left, the middle and the right button all drag the view, and the wheel zooms, or with Shift moves it sideways. Shift with a right click still opens the browser's menu. These keys work while the pointer is over the viewer. But for the last three rows they are KiCad's own:
 
 | Key | Board | Schematic |
 | --- | --- | --- |
@@ -170,7 +183,7 @@ The left, the middle and the right button all drag the view, and the wheel zooms
 | V | between the top and the bottom copper | |
 | Alt+Up, Alt+Backspace | | the sheet this one is on |
 | N, Shift+N | the next grid size, the last one | the same |
-| Home | fit the view | the same |
+| Home | the same as F | the same |
 | Ctrl+Home | the same as Home | fit what is drawn, without the page |
 | F1, F2 | zoom in, zoom out | the same |
 | F4 | put what is under the pointer in the middle | the same |
@@ -179,10 +192,11 @@ The left, the middle and the right button all drag the view, and the wheel zooms
 | Ctrl+Shift+M | measure | the same |
 | Alt+3 | the board in 3D, and back | |
 | M | measure. (In KiCad it moves things) | the same |
-| F | full page. (In KiCad it flips things) | the same |
-| Esc | let go of what is selected or measured | the same |
+| F | fit the view. (In KiCad it flips things) | the same |
+| Shift+F | full page | the same |
+| Esc | let go of what is selected or measured, then leave full page | the same |
 
-In 3D, V hides the selected part and shows it again, Ctrl+Z takes that back, Ctrl+Shift+Z or Ctrl+Y does it again, and Home fits the view. An interactive BOM and Gerbers have the board's keys as far as they have what those are for.
+In 3D, F fits the selected part or the whole board without turning it, Home goes back to the first view, the arrows turn the view, faster with Shift, V hides the selected part and shows it again, Ctrl+Z takes that back, Ctrl+Shift+Z or Ctrl+Y does it again. An interactive BOM and Gerbers have the board's keys as far as they have what those are for, so a BOM has no M, and its Page Up, Page Down and V change sides.
 
 In 3D, a KiCad board's parts are drawn from the STEP or VRML models it names, out of the files it came with. Pass `partModels: { open, library, credit }` for the rest: `open(bytes, name, { signal })` gives what `unc.open` does, for models kept inside the board's file; `library({ name, version }, signal)` gives the bytes of a model that comes with KiCad, such as `Resistor_SMD.3dshapes/R_0603_1608Metric.step`, or null; and `credit` is a line to show when any of those is drawn. A part with no model to be found is a box from its outline.
 
@@ -195,6 +209,14 @@ An entry's `size` can be `null` if you don't know it, and `bytes()` can download
 A zip among the entries that unc didn't open with the rest is listed as a closed folder. Clicking it calls its `open()`, shows how far that is, and puts its files in the list, the search and the key files. A design can then use them for its linked parts. The `summary` changes with that, so read it again when `onFiles({ count, summary })`, another option, is called. `isArchive(entry)` says whether an entry is such a zip.
 
 `canPreview(entry)` and `kindOf(name)` say whether there is anything to show. A zip that isn't open has no preview.
+
+## Keyboard shortcuts
+
+? opens a list of the keys and mouse moves that work in the view that is open, and so does the keyboard button at the end of the toolbar, or your page's own (`shortcutsButton`). caca's own site has it in the bar at the top. ? again, Esc or a click beside it closes it, and what is selected stays so. Like the other keys it works while the pointer is over the viewer, and not while someone types in a field. It is on whichever key the keyboard has it, with Shift or AltGr. On a Mac the list has Cmd and Option for Ctrl and Alt.
+
+Where files are listed with a search box (`keyFiles`), / goes to it from anywhere in the list or the file, and is in the list of shortcuts too.
+
+The list is made from the keys themselves (`viewer/src/keys.js` says how they are kept), so a new key is given its words where it is given what it does. Text, pictures, sound and video have no keys of the viewer's. Beside a list with a search box theirs has that one alone, and by themselves they have none.
 
 ## With no bundler
 

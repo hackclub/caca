@@ -1,4 +1,5 @@
 import { el } from '../dom.js';
+import { foldable } from '../fold.js';
 import { kindOf } from './pick.js';
 
 // What a click can pick on a board, as KiCad's selection filter has it: its kinds, in its order, those of them this
@@ -59,6 +60,7 @@ export function selectionFilter(board, changed) {
         });
     }
     box.append(el('summary', 'cad-pane-title', 'Selection filter'), grid);
+    foldable(box);
     sync();
     return {
         // (One kind is no choice.)

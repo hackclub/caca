@@ -6,34 +6,42 @@ import { browserEdge } from './browser-edge.js';
 import { centreOf } from './centre.js';
 import { choices } from './choices.js';
 import { componentSwitch, startsHidden, startsOff } from './components.js';
-import { button, decorate, el, reicon, relabel, showText } from './dom.js';
+import { button, decorate, el, reicon, relabel, roomFor, showText } from './dom.js';
 import { earlyView } from './early.js';
 import { easer } from './ease.js';
+import { foldable, onceStill } from './fold.js';
+import { growing } from './grow.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
 import { fadeEdges } from './fade.js';
 import { gapCheck } from './gaps.js';
 import { iconSet } from './icons.js';
+import { TRIAD, cubeShape, drawSide, lettering, REACH, regionAt, SIDES } from './cube.js';
+import { doing, isAsking, keyOf, movesBy, nameOf } from './keys.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
 import { moves } from './moves.js';
 import { bodyObject, centreOfMass, drawInOrder, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
-import { dotMaterials, litUp } from './lit.js';
+import { comeNearer, dotMaterials, litUp } from './lit.js';
 import { outlines } from './outlines.js';
 import { piecesNear } from './picking.js';
 import { pointing, remembered } from './pointing.js';
 import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { rounding } from './round.js';
+import { bend, boxCorners, framing, poseOf, setPose, slowerFor } from './framing.js';
+import { settle as settleUp } from './spacemouse/view.js';
 import { cutFace } from './section.js';
 import { shading } from './shade.js';
+import { shortcuts } from './shortcuts.js';
 import { spaceMouse } from './spacemouse/index.js';
-import { isOver } from './spacemouse/view.js';
 import { speedMenu } from './speed.js';
 import { partAt, surfacesOn } from './surfaces.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
 import { treeEntries } from './tree.js';
-import { turner } from './turn.js';
+import { morph, paced, holdOut, SWITCH, tip } from './icon-motion.js';
+import { outlineOf, sweeping } from './sweep.js';
+import { stepOf, turner, TURNING } from './turn.js';
 import { steps, shownStep } from './steps.js';
 import { standing, upLabel, waysUp } from './up.js';
 
@@ -61,7 +69,7 @@ const isTyping = (target) => (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) &
 
 // Puts a viewer in `host`, an empty element. docs/using-the-viewer.md lists
 // the options. Returns { destroy() }, which takes it down again.
-export function mount(host, { open, app = FUSION, icons: given, fullPage = true, starting = 'Downloading…', onSummary = () => {} }) {
+export function mount(host, { open, app = FUSION, icons: given, fullPage = true, shortcutsButton, listKeys = null, starting = 'Downloading…', onSummary = () => {} }) {
     if (mounted.has(host)) return null;
     mounted.add(host);
     const icons = iconSet(given);
@@ -103,19 +111,19 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     const escapes = [];
 
     // The full-page switch works before the design has loaded.
-    const fullButton = decorate(host.querySelector('[data-cad-full]'), icons.tools.full, 'F');
-    for (const [selector, icon, key] of [
+    const fullButton = decorate(host.querySelector('[data-cad-full]'), icons.tools.full, 'Shift+F');
+    for (const [selector, icon] of [
         ['[data-cad-mode="translate"]', icons.tools.move],
         ['[data-cad-mode="rotate"]', icons.tools.rotate],
-        ['[data-cad-isolate]', icons.tools.isolate, 'I'],
+        ['[data-cad-isolate]', icons.tools.isolate],
         ['[data-cad-reset]', icons.tools.reset],
         ['[data-cad-fit]', icons.tools.fit],
         ['[data-cad-projection]', icons.tools.projection],
         ['[data-cad-up]', icons.tools.up],
-        ['[aria-haspopup]:has(+ [data-cad-display-menu])', icons.tools.display],
-        ['[aria-haspopup]:has(+ [data-cad-export-menu])', icons.files.download],
+        ['[aria-haspopup]:has(+ [data-cad-display-menu])', icons.tools.edges],
+        ['[aria-haspopup]:has(+ [data-cad-export-menu])', icons.tools.export],
         ['[aria-haspopup]:has(+ [data-cad-inspect-menu])', icons.tools.inspect],
-    ]) decorate(host.querySelector(selector), icon, key);
+    ]) decorate(host.querySelector(selector), icon);
     fullButton.hidden = !fullPage;
     const setFull = (on) => {
         frame.classList.toggle('is-fullpage', on);
@@ -125,8 +133,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         fullButton.setAttribute('aria-pressed', String(on));
     };
     fullButton.addEventListener('click', () => setFull(!frame.classList.contains('is-fullpage')));
-    // F toggles full page while the pointer is over the viewer, or while
-    // keyboard focus is in it, so it never fires for a key typed elsewhere
+    // The keys work while the pointer is over the viewer, or while
+    // keyboard focus is in it, so that none fires for a key typed elsewhere
     // on the page. Focus left behind by a click doesn't count (until Tab
     // moves it): after clicking Fit and moving away, S should still skip.
     let clicked = false;
@@ -134,13 +142,38 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     document.addEventListener('keydown', (event) => { if (event.key === 'Tab') clicked = false; }, { capture: true, signal: stop.signal });
     const viewerKeys = () => !fullPage || frame.matches(':hover') || frame.classList.contains('is-fullpage')
         || (!clicked && frame.contains(document.activeElement));
+    // The design's own keys, once it is there, and what only the list of
+    // shortcuts has: the timeline's keys, and the mouse.
+    let designKeys = [];
+    const others = { timeline: null, mouse: [] };
+    const viewerGroup = {
+        title: 'Viewer',
+        keys: {
+            ...(fullPage && { 'Shift+F': ['Full page', () => setFull(!frame.classList.contains('is-fullpage'))] }),
+            Esc: [fullPage ? 'Close or let go, then leave full page' : 'Close or let go'],
+            '?': ['Show or hide this list'],
+        },
+    };
+    const help = shortcuts({ stage, tools: fullButton.parentElement, icon: icons.tools.keyboard, own: shortcutsButton, signal: stop.signal, groups: () => [...designKeys, others.timeline, viewerGroup, listKeys, ...others.mouse].filter(Boolean) });
     document.addEventListener('keydown', (event) => {
-        if (!fullPage || event.key.toLowerCase() !== 'f' || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
         if (isTyping(event.target)) return;
-        if (!viewerKeys()) return;
+        if (isAsking(event)) {
+            if (!help.on && !viewerKeys()) return;
+            if (!event.repeat) help.toggle();
+        } else {
+            if (event.altKey || movesBy(event.target, event.key) || !viewerKeys()) return;
+            const ctrl = event.metaKey || event.ctrlKey;
+            const isArrow = event.key.startsWith('Arrow');
+            if (event.repeat && !ctrl && !isArrow) return;
+            const groups = [...designKeys, viewerGroup];
+            // (Shift makes no difference to a letter that has nothing of its own with it.)
+            const does = doing(groups, keyOf(event)) ?? (ctrl || isArrow ? null : doing(groups, event.key.toUpperCase()));
+            // (One with nothing to do just then leaves the press to the page.)
+            if (!does || does() === false) return;
+        }
+        // Taken before any keys of the page around the viewer.
         event.preventDefault();
         event.stopPropagation();
-        setFull(!frame.classList.contains('is-fullpage'));
     }, { capture: true, signal: stop.signal });
     escapes.push(() => {
         if (!frame.classList.contains('is-fullpage')) return false;
@@ -149,12 +182,15 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     });
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape' || isTyping(event.target)) return;
+        // (The list of shortcuts is over all the rest.)
+        if (help.close()) { event.preventDefault(); event.stopPropagation(); return; }
         for (let k = escapes.length - 1; k >= 0; k--) {
             if (escapes[k]()) { event.preventDefault(); event.stopPropagation(); return; }
         }
     }, { capture: true, signal: stop.signal });
 
     cleanups.push(browserEdge(stage, stage.querySelector('.cad-browser')));
+    for (const panel of stage.querySelectorAll('.cad-panels > .cad-dialog')) growing(panel, { signal: stop.signal });
 
     working(starting);
     // The parts of a big file that are ready are looked at meanwhile.
@@ -257,6 +293,10 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const perspective = new THREE.PerspectiveCamera(40, 1, 0.01, 1000);
         const orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
         let camera = orthographic;
+        // What it is drawn with on the way from the one to the other, and how much perspective
+        // that has, from 0 to 1. All the rest goes by `camera`, which is the next one at once.
+        const lens = new THREE.PerspectiveCamera();
+        let bent = null;
         const halfFov = THREE.MathUtils.degToRad(perspective.fov) / 2;
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         cleanups.push(() => { lights.dispose(); shade.dispose(); filling.dispose(); renderer.dispose(); renderer.forceContextLoss(); });
@@ -285,8 +325,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             if (muted) return;
             beforeRender.forEach((step) => step());
             lights.aim(camera, framed.center, framed.radius);
-            renderer.render(three, camera);
-            if (shaded()) shade.draw(three, camera, Math.min(framed.radius * 0.09, viewHeight() * 0.06), cut.plane);
+            const eye = bent === null ? camera : bend(lens, camera, controls.target, { half: viewHeight() / 2, slope: Math.tan(halfFov) * Math.max(bent, 0.01), aspect: perspective.aspect });
+            renderer.render(three, eye);
+            if (shaded()) shade.draw(three, eye, Math.min(framed.radius * 0.09, viewHeight() * 0.06), cut.plane);
             afterRender.forEach((step) => step());
         };
         controls.addEventListener('change', render);
@@ -324,7 +365,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             },
             begin() { turning.stop(); easing.stop(); },
             redraw: () => render(),
-            fit: () => fit(),
+            fit: () => fitShown(),
         };
         const turning = turner(view);
         turning.listen(renderer.domElement, controls, stop.signal);
@@ -767,7 +808,25 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const glow = litUp(three, paint);
         // What is measured.
         const measured = litUp(three, paint, { picked: true });
-        cleanups.push(() => { glow.dispose(); measured.dispose(); });
+        // What is selected where that is several, and what a box would select (see sweep.js).
+        const several = litUp(three, paint, { picked: true });
+        const sameSeveral = remembered();
+        let swept = null;
+        let severalNow = null;
+        function hold() {
+            const objects = new Set(swept || chosen?.several());
+            // (As isIn has it, for many at once.)
+            const isOne = (object) => {
+                for (let o = object; o; o = o.parent !== model ? o.parent : o !== componentGroups[0] && holderOf(o)) if (objects.has(o)) return true;
+                return false;
+            };
+            const all = objects.size ? meshes.filter((mesh) => isOne(mesh) && isShown(mesh) && within(mesh)) : [];
+            const now = all.length ? sameSeveral(all.flatMap((mesh) => [mesh, mesh.geometry.attributes.position, ...mesh.matrixWorld.elements]), () => ({ meshes: all, hidden: false })) : null;
+            if (now === severalNow) return;
+            severalNow = now;
+            several.show(now, toModel, gaps.on);
+        }
+        cleanups.push(() => { glow.dispose(); measured.dispose(); several.dispose(); });
         let lighting = false;
         const pointer = pointing({
             element: renderer.domElement, aim, signal: stop.signal,
@@ -792,6 +851,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         beforeRender.push(() => {
             glow.place(renderer, model, cut.plane);
             measured.place(renderer, model, cut.plane);
+            hold();
+            several.place(renderer, model, cut.plane);
             if (lighting) return;
             camera.updateMatrixWorld();
             const now = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, ...model.matrixWorld.elements];
@@ -809,9 +870,51 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             select(hit.object.parent);
             if (lit) reveal(lit);
         });
+        // A drag with Shift selects bodies with a box.
+        let seen = { from: '', all: new Map() };
+        function rowsIn(area, touching) {
+            camera.updateMatrixWorld();
+            model.updateMatrixWorld(true);
+            const size = { width: stage.clientWidth, height: stage.clientHeight };
+            // (Kept for as long as the view stays as it is.)
+            const from = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, size.width, size.height].join();
+            if (seen.from !== from) seen = { from, all: new Map() };
+            const isIt = (mesh) => {
+                if (!seen.all.has(mesh)) seen.all.set(mesh, outlineOf(mesh, camera, size, cut.plane));
+                return seen.all.get(mesh)(area, touching);
+            };
+            // A row may stand for several that are drawn.
+            const parts = new Map();
+            for (const { object } of [...everyBody, ...earlier]) {
+                const row = isShown(object) && within(object) && rowOf(object);
+                if (row) parts.set(row, [...(parts.get(row) || []), ...object.children.filter((one) => one.isMesh && isShown(one))]);
+            }
+            return [...parts].filter(([, all]) => all.length && (touching ? all.some(isIt) : all.every(isIt))).map(([row]) => row);
+        }
+        sweeping({
+            element: renderer.domElement, holder: stage, signal: stop.signal,
+            able: () => !section.picking && !gizmo.dragging && !(gizmo.object && gizmo.axis),
+            // (OrbitControls would move the view.)
+            started(is) { controls.mouseButtons.LEFT = is ? null : THREE.MOUSE.ROTATE; },
+            over(area, touching) {
+                const rows = new Set(rowsIn(area, touching));
+                swept = [...everyBody, ...earlier].map(({ object }) => object).filter((object) => rows.has(rowOf(object)));
+                render();
+            },
+            done(area, touching) {
+                swept = null;
+                if (area) {
+                    viewLast = false;
+                    setPicks([]);
+                    chosen.take(rowsIn(area, touching));
+                }
+                seen = { from: '', all: new Map() };
+                render();
+            },
+        });
         // One picked while the browser was folded up is shown once it is open.
-        host.querySelector('.cad-browser details').addEventListener('toggle', (event) => {
-            if (event.target.open && lit) reveal(lit);
+        foldable(host.querySelector('.cad-browser details')).addEventListener('toggle', ({ target }) => {
+            onceStill(target, () => { if (target.open && lit) reveal(lit); });
         }, { signal: stop.signal });
 
         // ---- measuring ----
@@ -1084,7 +1187,6 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             picks.forEach((pick, k) => row(`Selection ${k + 1}`, describe(pick), pick.label));
             if (picks.length) results().forEach(([label, value]) => row(label, value));
             if (picks.length) body.append(list);
-            if (picks.length === 1) body.append(el('p', 'cad-dialog-note', 'Click something else to measure between them.'));
             if (picks.length === 1 && isFlat(picks[0])) {
                 const along = button('cad-tool cad-cut-here', 'Section along this face', 'Cut the model open along this face');
                 along.addEventListener('click', () => {
@@ -1097,7 +1199,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 fit.addEventListener('click', () => setGaps(true));
                 body.append(fit);
             }
-            panel.replaceChildren(head, body);
+            // (Closing, it still shows what it did.)
+            if (picks.length) panel.replaceChildren(head, body);
             panel.hidden = !picks.length;
             render();
         }
@@ -1245,7 +1348,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const views = entry({ label: 'Named Views', icon: icons.tree.folder, open: false });
         for (const [label, direction] of [['TOP', [0, 1, 0.0001]], ['FRONT', [0, 0, 1]], ['RIGHT', [1, 0, 0]], ['HOME', [1, 0.8, 1]]]) {
             views.children.append(setLeaf(entry({ label, icon: icons.tree.view,
-                onSelect: () => (label === 'HOME' ? fit() : lookFrom(new THREE.Vector3(...direction))), selectTitle: `Look at the design from the ${label.toLowerCase()}` })).item);
+                onSelect: () => (label === 'HOME' ? goHome() : lookFrom(new THREE.Vector3(...direction))), selectTitle: `Look at the design from the ${label.toLowerCase()}` })).item);
         }
         if (pictureUrl) {
             views.children.append(setLeaf(entry({ label: 'Saved picture', icon: icons.tree.picture,
@@ -1508,7 +1611,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // was done: several at once come back at once.
         const keepShown = (all, on, after = changed) => past.add(shownStep(all.map(({ shows, was }) => ({ show: (to) => shows.show(to), isOn: () => shows.on, was })), on, after));
         wasSwitched = (row, object, was, after) => keepShown([{ shows: showing.get(row) || { get on() { return object.visible; }, show(on) { object.visible = on; } }, was }], !was, after);
-        chosen = choices({ tree, pane: host.querySelector('[data-cad-tree]').parentElement, rows, showing, selected: () => selected, select, changed, switched: keepShown, taken(objects) { if (gaps.on) gaps.take(objects); return gaps.on; }, formats: canExport ? FORMATS : [], save: (format) => exports.save(format), escapes, signal: stop.signal });
+        chosen = choices({ tree, pane: host.querySelector('[data-cad-tree]').parentElement, rows, showing, selected: () => selected, select, changed, marked: () => render(), switched: keepShown, taken(objects) { if (gaps.on) gaps.take(objects); return gaps.on; }, formats: canExport ? FORMATS : [], save: (format) => exports.save(format), escapes, signal: stop.signal });
         // Designs it uses that aren't drawn: closed, as there can be a lot.
         if (design.references.length) {
             const folder = entry({ label: 'References, not drawn', icon: icons.tree.folder, open: false, note: String(design.references.length) });
@@ -1530,32 +1633,60 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
 
         // Around what is shown. Nothing else counts, so a stray construction
         // line far away in a hidden sketch doesn't shrink the model to a dot.
+        function everyShown() {
+            const out = [];
+            model.traverse((object) => {
+                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && object.parent !== gapMarks && isShown(object) && within(object)) out.push(object);
+            });
+            return out;
+        }
         function boxOfShown() {
             const box = new THREE.Box3();
-            model.traverse((object) => {
-                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && object.parent !== gapMarks && isShown(object) && within(object)) box.expandByObject(object);
-            });
+            for (const object of everyShown()) box.expandByObject(object);
             return box;
+        }
+
+        // How the design stands: the way it is turned, its ground, and the colours of the axes on that.
+        const tipping = easer();
+        cleanups.push(tipping.stop);
+        const axisColours = () => [axes.material.uniforms.xColor.value, axes.material.uniforms.otherColor.value, upAxis.material.color];
+        const stance = () => [...model.quaternion.toArray(), grid.position.x, grid.position.z, grid.scale.x, ...axisColours().flatMap((colour) => colour.toArray())];
+        // What the view is aimed at, as the design has it, so that it is the same point when that turns.
+        const aimedAt = () => controls.target.clone().applyQuaternion(model.quaternion.clone().invert());
+        function stand(numbers) {
+            const aim = aimedAt();
+            model.quaternion.fromArray(numbers).normalize();
+            model.updateMatrixWorld(true);
+            const along = aim.applyQuaternion(model.quaternion).sub(controls.target);
+            controls.target.add(along);
+            camera.position.add(along);
+            camera.updateMatrixWorld();
+            layGrid(...numbers.slice(4, 7));
+            axisColours().forEach((colour, k) => colour.fromArray(numbers, 7 + k * 3));
+            if (selected) placePivot();
         }
 
         // From the given direction (the view's, with up as up), or the home
         // view. `upward` is up on screen, for a view that was turned over.
-        // `smooth` has it ease there, which is for one seen from the same side.
-        function fit(direction, upward = UP, smooth = false) {
+        // `smooth` has it ease there, turning on the way where that is another side.
+        // `closer`, called once all of it is framed, can frame something else.
+        function fit(direction, upward = UP, smooth = false, closer = () => {}) {
             turning.stop();
-            const seen = () => [Math.log(viewHeight()), ...controls.target.toArray()];
-            const start = smooth && !stillness.matches ? seen() : null;
-            if (start) muted = true; else easing.stop();
+            const seen = () => [Math.log(viewHeight()), ...aimedAt().toArray()];
+            const pose = poseOf(camera);
+            const start = smooth && !stillness.matches ? [...seen(), ...pose] : null;
+            const stood = stance();
+            if (start) muted = true; else { easing.stop(); tipping.stop(); }
             camera.up.copy(upward);
             // Home is from above for a flat drawing (a DXF), else at an angle.
             const home = design.flat ? new THREE.Vector3(0, 1, 0.001) : new THREE.Vector3(1, 0.8, 1);
             const from = (direction instanceof THREE.Vector3 ? direction : home).clone().normalize();
-            const { turn, ground } = standing(up);
+            const { turn, ground: [across, along] } = standing(up);
             model.rotation.set(turn[0], 0, turn[1]);
             model.updateMatrixWorld(true);
             if (selected) placePivot();
-            grid.material.uniforms.xColor.value.set(colours[ground[0]]);
-            grid.material.uniforms.otherColor.value.set(colours[ground[1]]);
+            axes.material.uniforms.xColor.value.set(colours[across]);
+            axes.material.uniforms.otherColor.value.set(colours[along]);
             paint(upAxis.material, up.at(-1));
             model.updateMatrixWorld(true);
             const box = boxOfShown();
@@ -1580,23 +1711,85 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             relabel(upButton, upLabel(up));
             // Framed while pulled apart: the exploded view keeps it framed.
             if (explode.on) explode.view = viewKey();
+            closer();
             muted = false;
             if (!start) { render(); return; }
-            const to = seen();
+            const end = poseOf(camera, pose);
+            const to = [...seen(), ...end];
             const target = controls.target.clone();
-            const away = camera.position.clone().sub(target);
-            easing.go(start, to, ([height, ...middle], last) => {
+            const away = camera.position.distanceTo(target);
+            const { zoom } = camera;
+            // (Exactly there in the end, or it wouldn't count as framed.)
+            const arrive = () => { if (controls.target.distanceTo(target) < radius * 1e-4) { camera.position.add(target).sub(controls.target); controls.target.copy(target); } };
+            // Another way up: the design tips over on its ground, while the view goes where it goes.
+            // Someone who takes hold of the view doesn't stop this.
+            const stands = stance();
+            const tips = poseOf(model, stood).some((value, k) => Math.abs(value - stood[k]) > 1e-9);
+            // (All but at once, as it is a switch and not a way to look around.)
+            const slower = tips ? 0.18 : slowerFor(pose, end);
+            if (tips) {
+                stands.splice(0, 4, ...poseOf(model, stood));
+                muted = true;
+                stand(stood);
+                tipping.go(stood, stands, (numbers, last) => {
+                    stand(numbers);
+                    if (last) arrive();
+                    if (!easing.on) render();
+                }, slower);
+                muted = false;
+            }
+            easing.go(start, to, ([height, x, y, z, ...turned], last) => {
                 const wider = last ? 1 : Math.exp(height - to[0]);
-                if (last) controls.target.copy(target); else controls.target.fromArray(middle);
-                camera.position.copy(away).multiplyScalar(camera.isOrthographicCamera ? 1 : wider).add(controls.target);
-                if (camera.isOrthographicCamera) camera.zoom = 1 / wider;
+                controls.target.set(x, y, z).applyQuaternion(model.quaternion);
+                setPose(camera, controls.target, away * (camera.isOrthographicCamera ? 1 : wider), turned);
+                if (last) arrive();
+                // (So that someone who takes hold of it on the way goes on from there.)
+                if (last) camera.up.copy(upward); else settleUp(view);
+                if (camera.isOrthographicCamera) camera.zoom = zoom / wider;
                 camera.updateProjectionMatrix();
                 camera.updateMatrixWorld();
                 render();
-            });
+            }, slower);
         }
+        // The first view of all of it.
+        const goHome = () => fit(undefined, UP, true);
         // All of what is shown, from where it is looked at now.
         const refit = (smooth = false) => fit(camera.position.clone().sub(controls.target), camera.up.clone(), smooth);
+
+        // What is selected, or else all that is shown, as big as it goes beside the list,
+        // from where it is looked at now. A face that was clicked stands for its body.
+        const browser = host.querySelector('[data-cad-tree]').parentElement;
+        const fitButton = tools.querySelector('[data-cad-fit]');
+        function fitShown() {
+            holdOut(fitButton, () => easing.isSeen);
+            const all = everyShown();
+            const picked = viewLast && picks.length ? picks.map(({ object }) => object.parent) : whatIsSelected();
+            const own = all.filter((object) => object.isMesh && picked.some((one) => isIn(object, one)));
+            fit(camera.position.clone().sub(controls.target), camera.up.clone(), true, () => {
+                const [wide, high] = [stage.clientWidth || 1, stage.clientHeight || 1];
+                const room = roomFor(browser, wide);
+                camera.updateMatrixWorld();
+                const to = framing(camera, boxCorners(own.length ? own : all), { aspect: (wide - room) / high, slope: Math.tan(halfFov) });
+                if (!to) return;
+                const back = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
+                const high3d = camera.isOrthographicCamera ? to.half : to.distance * Math.tan(halfFov);
+                // (To the middle of what the list leaves.)
+                to.target.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), (-room / high) * high3d);
+                // An orthographic camera stays as far off as it was, clear of all the rest.
+                if (camera.isOrthographicCamera) {
+                    back.multiplyScalar(camera.position.distanceTo(controls.target));
+                    camera.zoom = camera.top / to.half;
+                } else {
+                    back.multiplyScalar(to.distance);
+                    camera.near = Math.min(camera.near, to.distance / 50);
+                }
+                controls.target.copy(to.target);
+                camera.position.copy(to.target).add(back);
+                camera.updateProjectionMatrix();
+                controls.update();
+                if (explode.on && !own.length) explode.view = viewKey();
+            });
+        }
 
         // ---- the ground grid ----
         // A square on the design's ground plane (XY for a Z-up design) a
@@ -1605,15 +1798,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // every ten. The fine lines fade out where they'd crowd, and the
         // whole square fades out towards its edge.
         const unitBase = unit === 'in' ? 2.54 : 1;
-        const grid = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+        // Its shader sets `line` and how much of that there is, `alpha`, for a point `p` of the ground.
+        const ground = (uniforms, picture, offset) => new THREE.ShaderMaterial({
             transparent: true, depthWrite: false, side: THREE.DoubleSide,
-            polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4,
-            uniforms: {
-                minor: { value: 1 }, major: { value: 10 },
-                minorColor: { value: new THREE.Color() }, majorColor: { value: new THREE.Color() },
-                centre: { value: new THREE.Vector2() }, extent: { value: 1 },
-                xColor: { value: new THREE.Color(colours.x) }, otherColor: { value: new THREE.Color(colours.y) },
-            },
+            polygonOffset: true, ...offset,
+            uniforms,
             vertexShader: `
                 varying vec3 vWorld;
                 void main() {
@@ -1638,33 +1827,65 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 }
                 void main() {
                     vec2 p = vWorld.xz;
+                    vec3 line;
+                    float alpha;
+                    ${picture}
+                    vec2 d = abs(p - centre) / extent;
+                    alpha *= 1.0 - smoothstep(0.7, 1.0, max(d.x, d.y));
+                    if (alpha < 0.01) discard;
+                    gl_FragColor = vec4(line, alpha);
+                    #include <colorspace_fragment>
+                }`,
+        });
+        const placed = { centre: { value: new THREE.Vector2() }, extent: { value: 1 } };
+        const grid = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), ground({
+            minor: { value: 1 }, major: { value: 10 },
+            minorColor: { value: new THREE.Color() }, majorColor: { value: new THREE.Color() },
+            ...placed,
+        }, `
                     float pixel = max(fwidth(p.x), fwidth(p.y));
                     float a = lines(p, minor) * (1.0 - smoothstep(minor * 0.08, minor * 0.25, pixel)) * 0.55;
                     // The ten-step lines fade too where they crowd, as on a
                     // large design seen at a low angle, or they fill in grey.
                     float b = lines(p, major) * (1.0 - smoothstep(major * 0.08, major * 0.25, pixel)) * 0.8;
-                    vec2 d = abs(p - centre) / extent;
-                    float edge = 1.0 - smoothstep(0.7, 1.0, max(d.x, d.y));
-                    // The axes through the origin, a little wider: X along
-                    // world x, and the grid's other axis (Y when Z is up, Z
-                    // when Y is up) along world z.
+                    line = b >= a ? majorColor : minorColor;
+                    alpha = max(a, b);`));
+        // The axes through the origin, a little wider: X along world x, and the
+        // grid's other axis (Y when Z is up, Z when Y is up) along world z. They
+        // go in front of any face that lies on them, from whichever side.
+        const axes = new THREE.Mesh(grid.geometry, ground({
+            xColor: { value: new THREE.Color(colours.x) }, otherColor: { value: new THREE.Color(colours.y) },
+            ...placed,
+        }, `
                     vec2 w = fwidth(p) * 1.5;
                     float onX = 1.0 - min(abs(p.y) / w.y, 1.0);
                     float onOther = 1.0 - min(abs(p.x) / w.x, 1.0);
-                    float axis = max(onX, onOther);
-                    float alpha = max(max(a, b), axis) * edge;
-                    if (alpha < 0.01) discard;
-                    vec3 line = b >= a ? majorColor : minorColor;
-                    if (axis > 0.0) line = mix(line, onX >= onOther ? xColor : otherColor, axis);
-                    gl_FragColor = vec4(line, alpha);
-                    #include <colorspace_fragment>
-                }`,
-        }));
+                    line = onX >= onOther ? xColor : otherColor;
+                    alpha = max(onX, onOther);`, { polygonOffsetFactor: -3, polygonOffsetUnits: -32 }));
+        axes.renderOrder = -0.75;
+        grid.add(axes);
+        // The bottom of a design often lies on the ground. The grid goes well behind it from above,
+        // and well in front from below, where it would be hidden: with only a little between them,
+        // the two take turns to show as the view moves.
+        grid.onBeforeRender = (_renderer, _scene, eye) => {
+            const fromBelow = (eye.isOrthographicCamera ? eye.matrixWorld.elements[9] : eye.matrixWorld.elements[13]) < 0;
+            grid.material.polygonOffsetFactor = fromBelow ? -3 : 3;
+            grid.material.polygonOffsetUnits = fromBelow ? -32 : 32;
+        };
         grid.renderOrder = -1;
         three.add(grid);
         // The origin point at the middle of the axes.
-        const originDot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),
-            paint(new THREE.PointsMaterial({ size: 7, sizeAttenuation: false }), 'origin'));
+        const disc = paint(new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, transparent: true }), 'origin');
+        // (Nearer by twice its width, as the ground is often seen from low down.)
+        disc.onBeforeCompile = (shader) => {
+            comeNearer(shader, 16);
+            shader.fragmentShader = shader.fragmentShader.replace('#include <map_particle_fragment>', `
+                diffuseColor.a *= clamp((0.5 - length(gl_PointCoord - 0.5)) / fwidth(gl_PointCoord.x), 0.0, 1.0);
+                if (diffuseColor.a == 0.0) discard;`);
+        };
+        const originDot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]), disc);
+        // Over the grid, and behind bodies that are seen through.
+        originDot.renderOrder = -0.5;
         three.add(originDot);
         // The up axis, standing up from the origin.
         const upAxis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]),
@@ -1683,6 +1904,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const extent = Math.max(major, Math.ceil((Math.max(size.x, size.z) * 0.75 + major * 0.5) / major) * major);
             const x = Math.round(centre.x / minorStep) * minorStep;
             const z = Math.round(centre.z / minorStep) * minorStep;
+            layGrid(x, z, extent);
+        }
+        function layGrid(x, z, extent) {
             grid.position.set(x, 0, z);
             grid.scale.setScalar(extent);
             grid.material.uniforms.centre.value.set(x, z);
@@ -1727,10 +1951,10 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
 
         // ---- the view cube ----
         // Top right: a light cube with the design's
-        // X/Y/Z triad along its edges and arrows around it that turn the view
-        // 90 degrees. Click a face, edge or corner to look from there, drag
+        // X/Y/Z triad along its edges and buttons around it that turn and roll the
+        // view a little. Click a face, edge or corner to look from there, drag
         // it to orbit, and the house goes back to the home view.
-        // Its faces are the view's own (TOP is up on screen whichever axis
+        // Its faces are the view's own (Top is up on screen whichever axis
         // the design calls up), the same ones the Named Views use.
         const cubeBox = el('div', 'cad-cube');
         const cubeRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -1738,99 +1962,127 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         cubeRenderer.setClearColor(0x000000, 0);
         cubeRenderer.setPixelRatio(Math.min(devicePixelRatio, 2));
         const homeButton = button('cad-cube-home', icons.tree.home, 'Home view');
-        const ARROW = icons.tree.turn;
-        const turnButtons = [['up', 'Turn the view up 90°'], ['down', 'Turn the view down 90°'],
-            ['left', 'Turn the view left 90°'], ['right', 'Turn the view right 90°']]
+        // (The names are turn.js's.)
+        const turnButtons = [['Up', 'Turn the view up'], ['Down', 'Turn the view down'],
+            ['Left', 'Turn the view left'], ['Right', 'Turn the view right'],
+            ['Anticlockwise', 'Roll the view anticlockwise'], ['Clockwise', 'Roll the view clockwise']]
             .map(([way, title]) => {
-                const b = button(`cad-cube-turn is-${way}`, ARROW, title);
-                b.dataset.way = way;
+                const b = button(`cad-cube-turn is-${way.toLowerCase()}`, way.endsWith('wise') ? icons.tree.roll : icons.tree.turn, `${title} by 15°, or by 90° with Shift`);
+                b.addEventListener('click', (event) => turning.step(way, stepOf(event)));
                 return b;
             });
-        cubeBox.append(cubeRenderer.domElement, homeButton, ...turnButtons);
+        // (The picture is bigger than this, and not in the way of what is beside the cube.)
+        const cubeHold = el('div', 'cad-cube-hold');
+        cubeBox.append(cubeRenderer.domElement, cubeHold, homeButton, ...turnButtons);
         stage.append(cubeBox);
         const cubeScene = new THREE.Scene();
-        const cubeCamera = new THREE.OrthographicCamera(-2.15, 2.15, 2.15, -2.15, 0.1, 10);
-        const LABELS = ['RIGHT', 'LEFT', 'TOP', 'BOTTOM', 'FRONT', 'BACK'];
-        const cubeMaterials = LABELS.map(() => new THREE.MeshBasicMaterial());
-        const cube = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), cubeMaterials);
-        const cubeEdges = new THREE.LineSegments(new THREE.EdgesGeometry(cube.geometry), new THREE.LineBasicMaterial());
-        const hover = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), paint(new THREE.MeshBasicMaterial({
-            transparent: true, opacity: 0.5, depthTest: false,
+        const cubeCamera = new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 0.1, 10);
+        const shape = cubeShape();
+        const cubeGeometry = new THREE.BufferGeometry();
+        cubeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(shape.positions, 3));
+        cubeGeometry.setAttribute('normal', new THREE.Float32BufferAttribute(shape.normals, 3));
+        cubeGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(shape.uvs, 2));
+        cubeGeometry.setIndex(shape.sides.flat());
+        let started = 0;
+        shape.sides.forEach((side, k) => {
+            cubeGeometry.addGroup(started, side.length, k);
+            started += side.length;
+        });
+        const cubeMaterials = SIDES.map(() => new THREE.MeshLambertMaterial());
+        const cube = new THREE.Mesh(cubeGeometry, cubeMaterials);
+        // A line around it: the inside of a slightly bigger one, behind it.
+        const cubeLine = new THREE.Mesh(cubeGeometry, new THREE.MeshBasicMaterial({ side: THREE.BackSide }));
+        cubeLine.scale.setScalar(1.035);
+        // The part under the pointer, which is that much of the cube's own surface.
+        const hoverGeometry = new THREE.BufferGeometry();
+        hoverGeometry.setAttribute('position', cubeGeometry.getAttribute('position'));
+        const parts = new Map();
+        const partCorners = [];
+        for (const [region, corners] of shape.regions) {
+            parts.set(region, [partCorners.length, corners.length]);
+            partCorners.push(...corners);
+        }
+        hoverGeometry.setIndex(partCorners);
+        const hover = new THREE.Mesh(hoverGeometry, paint(new THREE.MeshBasicMaterial({
+            transparent: true, opacity: 0.5, depthWrite: false,
+            polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
         }), 'hover'));
         hover.visible = false;
+        // Light from where it is looked at, and a little from above, which shows how round it is.
+        const cubeLight = new THREE.DirectionalLight(0xffffff, 0.42 * Math.PI);
+        const cubeGlow = new THREE.AmbientLight(0xffffff, 0.62 * Math.PI);
         // The design's axes, from the cube's corner where all three start,
         // so they run along its edges, hidden behind it, and out past them.
         const triad = new THREE.Group();
+        const letters = [];
         for (const [axis, color, letter] of [[new THREE.Vector3(1, 0, 0), 'x', 'X'],
             [new THREE.Vector3(0, 1, 0), 'y', 'Y'], [new THREE.Vector3(0, 0, 1), 'z', 'Z']]) {
             const material = paint(new THREE.MeshBasicMaterial(), color);
-            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.7, 8), material);
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, TRIAD.tip - 0.3, 8), material);
             const tip = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.34, 12), material);
-            shaft.position.y = 1.35;
-            tip.position.y = 2.85;
+            shaft.position.y = (TRIAD.tip - 0.3) / 2;
+            tip.position.y = TRIAD.tip - 0.17;
             const arm = new THREE.Group();
             arm.add(shaft, tip);
             arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
             const canvas = document.createElement('canvas');
             canvas.width = canvas.height = 64;
-            const g = canvas.getContext('2d');
-            g.fillStyle = '#ffffff';
-            g.font = '700 44px system-ui, sans-serif';
-            g.textAlign = 'center';
-            g.textBaseline = 'middle';
-            g.fillText(letter, 32, 34);
             const map = new THREE.CanvasTexture(canvas);
             map.colorSpace = THREE.SRGBColorSpace;
             const label = new THREE.Sprite(paint(new THREE.SpriteMaterial({ map, depthTest: false }), color));
             label.scale.setScalar(0.5);
-            label.position.copy(axis).multiplyScalar(3.3);
+            label.position.copy(axis).multiplyScalar(TRIAD.letter);
             triad.add(arm, label);
+            letters.push({ letter, canvas, map });
         }
-        cubeScene.add(cube, cubeEdges, triad, hover);
+        cubeScene.add(cube, cubeLine, triad, hover, cubeLight, cubeGlow);
         afterRender.push(() => {
             cubeCamera.position.copy(camera.position).sub(controls.target).normalize().multiplyScalar(4);
             cubeCamera.up.copy(camera.up);
             cubeCamera.lookAt(0, 0, 0);
+            cubeLight.position.copy(cubeCamera.position).addScaledVector(cubeCamera.up, 2);
             triad.quaternion.copy(model.quaternion);
-            triad.position.set(-1, -1, -1).applyQuaternion(model.quaternion);
+            // On the round edges, which are that much further in than sharp ones.
+            triad.position.setScalar(TRIAD.start).applyQuaternion(model.quaternion);
             cubeRenderer.render(cubeScene, cubeCamera);
         });
 
         function paintCube() {
-            LABELS.forEach((label, k) => {
+            SIDES.forEach((side, k) => {
                 const canvas = document.createElement('canvas');
-                canvas.width = canvas.height = 128;
-                const g = canvas.getContext('2d');
-                g.fillStyle = colours.cube;
-                g.fillRect(0, 0, 128, 128);
-                g.strokeStyle = colours.cubeRim;
-                g.lineWidth = 6;
-                g.strokeRect(5, 5, 118, 118);
-                g.fillStyle = colours.cubeText;
-                g.font = '600 24px system-ui, sans-serif';
-                g.textAlign = 'center';
-                g.textBaseline = 'middle';
-                g.fillText(label, 64, 66);
+                canvas.width = canvas.height = 256;
+                drawSide(canvas, side, colours);
                 cubeMaterials[k].map?.dispose();
                 cubeMaterials[k].map = new THREE.CanvasTexture(canvas);
                 cubeMaterials[k].map.colorSpace = THREE.SRGBColorSpace;
+                cubeMaterials[k].map.anisotropy = cubeRenderer.capabilities.getMaxAnisotropy();
                 cubeMaterials[k].needsUpdate = true;
             });
-            cubeEdges.material.color.set(colours.cubeEdge);
+            for (const { letter, canvas, map } of letters) {
+                const g = canvas.getContext('2d');
+                g.clearRect(0, 0, 64, 64);
+                g.fillStyle = '#ffffff';
+                g.font = lettering(46);
+                g.textAlign = 'center';
+                g.textBaseline = 'middle';
+                g.fillText(letter, 32, 34);
+                map.needsUpdate = true;
+            }
+            cubeLine.material.color.set(colours.cubeEdge);
             // Thin lines, the major ones only a little stronger.
             grid.material.uniforms.minorColor.value.set(colours.grid);
             grid.material.uniforms.majorColor.value.set(colours.gridMajor);
         }
         paintCube();
         theme.watch(() => {
+            tipping.finish();
             theme.repaint(three);
             theme.repaint(cubeScene);
             paintCube();
             gaps.repaint();
-            const grids = grid.material.uniforms;
-            const { ground } = standing(up);
-            grids.xColor.value.set(colours[ground[0]]);
-            grids.otherColor.value.set(colours[ground[1]]);
+            const { ground: [across, along] } = standing(up);
+            axes.material.uniforms.xColor.value.set(colours[across]);
+            axes.material.uniforms.otherColor.value.set(colours[along]);
             paintAnalysis();
             if (dressing) dress();
             render();
@@ -1847,27 +2099,20 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             ), cubeCamera);
             const hit = cubeRay.intersectObject(cube, false)[0];
             if (!hit) return null;
-            const sign = (v) => (Math.abs(v) > 0.6 ? Math.sign(v) : 0);
-            return new THREE.Vector3(sign(hit.point.x), sign(hit.point.y), sign(hit.point.z));
+            return new THREE.Vector3(...regionAt(hit.point.toArray()));
         }
         function showHover(region) {
             hover.visible = Boolean(region);
-            if (region) {
-                for (const axis of ['x', 'y', 'z']) {
-                    hover.position[axis] = region[axis] * 0.81;
-                    hover.scale[axis] = region[axis] ? 0.42 : 1.2;
-                }
-            }
+            if (region) hoverGeometry.setDrawRange(...parts.get(region.toArray().map((v) => v + 0).join()));
             render();
         }
 
         let cubeDown = null;
-        const canvasOfCube = cubeRenderer.domElement;
-        canvasOfCube.addEventListener('pointerdown', (event) => {
+        cubeHold.addEventListener('pointerdown', (event) => {
             cubeDown = { x: event.clientX, y: event.clientY, dragged: false, drag: turning.grab() };
-            canvasOfCube.setPointerCapture(event.pointerId);
+            cubeHold.setPointerCapture(event.pointerId);
         });
-        canvasOfCube.addEventListener('pointermove', (event) => {
+        cubeHold.addEventListener('pointermove', (event) => {
             if (!cubeDown) { showHover(cubeRegion(event)); return; }
             const dx = event.clientX - cubeDown.x;
             const dy = event.clientY - cubeDown.y;
@@ -1878,7 +2123,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             hover.visible = false;
             cubeDown.drag(dx, dy, 0.012, event.altKey);
         });
-        canvasOfCube.addEventListener('pointerup', (event) => {
+        cubeHold.addEventListener('pointerup', (event) => {
             const down = cubeDown;
             cubeDown = null;
             if (down && !down.dragged) {
@@ -1886,32 +2131,16 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 if (region) lookFrom(region);
             }
         });
-        canvasOfCube.addEventListener('pointercancel', () => { cubeDown = null; });
-        canvasOfCube.addEventListener('pointerleave', () => { if (!cubeDown) showHover(null); });
-        homeButton.addEventListener('click', () => fit());
-        // The arrows turn the view 90 degrees: left and right about the
-        // vertical, up and down about the screen's horizontal. One that is
-        // upside down stays so.
-        for (const b of turnButtons) {
-            b.addEventListener('click', () => {
-                const from = camera.position.clone().sub(controls.target).normalize();
-                const right = new THREE.Vector3().crossVectors(camera.up, from).normalize();
-                const [axis, angle] = {
-                    left: [new THREE.Vector3(0, 1, 0), -Math.PI / 2], right: [new THREE.Vector3(0, 1, 0), Math.PI / 2],
-                    up: [right, -Math.PI / 2], down: [right, Math.PI / 2],
-                }[b.dataset.way];
-                lookFrom(from.applyAxisAngle(axis, angle), isOver(view));
-            });
-        }
-
+        cubeHold.addEventListener('pointercancel', () => { cubeDown = null; });
+        cubeHold.addEventListener('pointerleave', () => { if (!cubeDown) showHover(null); });
+        homeButton.addEventListener('click', goHome);
         // Turns the camera to look from the given direction (the view's,
-        // with up as up), keeping its distance, in a short animation. `over`
-        // leaves the design upside down.
-        function lookFrom(direction, over = false) {
+        // with up as up), keeping its distance, in a short animation.
+        function lookFrom(direction) {
             const to = direction.clone().normalize();
             // Straight down or up, tipped a hair so the front is at the bottom.
             if (Math.abs(to.y) > 0.9999) to.set(0, Math.sign(to.y), 1e-4).normalize();
-            turning.lookFrom(to, over);
+            turning.lookFrom(to);
         }
 
         // The orthographic frustum for the given half height at zoom 1.
@@ -1930,6 +2159,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const from = camera;
             const to = ortho ? orthographic : perspective;
             relabel(projectionButton, ortho ? 'Orthographic' : 'Perspective');
+            morph(projectionButton, ortho ? icons.tools.projection : icons.tools.perspective, SWITCH);
             if (from === to) return;
             turning.stop();
             easing.finish();
@@ -1946,17 +2176,34 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             to.near = from.near;
             to.far = Math.max(from.far, offset.length() * 20);
             to.updateProjectionMatrix();
+            // (Before anything draws it.)
+            bent ??= ortho ? 1 : 0;
             camera = to;
             controls.object = camera;
             gizmo.camera = camera;
             controls.update();
-            render();
+            bendTo(ortho ? 0 : 1);
+        }
+        // Draws it with more perspective or less until it is there, as the button's icon turns.
+        let bending = 0;
+        function bendTo(end) {
+            const start = bent;
+            const id = ++bending;
+            const began = performance.now();
+            const frame = () => {
+                if (id !== bending || stop.signal.aborted) return;
+                const t = stillness.matches ? 1 : Math.min(1, (performance.now() - began) / SWITCH);
+                bent = t < 1 ? start + (end - start) * paced(t) : null;
+                render();
+                if (t < 1) requestAnimationFrame(frame);
+            };
+            frame();
         }
         projectionButton.addEventListener('click', () => setProjection(!camera.isOrthographicCamera));
         setProjection(true);
 
-        tools.querySelector('[data-cad-fit]').addEventListener('click', () => fit());
-        upButton.addEventListener('click', () => { up = ways[(ways.indexOf(up) + 1) % ways.length]; fit(); });
+        fitButton.addEventListener('click', fitShown);
+        upButton.addEventListener('click', () => { tip(upButton); up = ways[(ways.indexOf(up) + 1) % ways.length]; fit(undefined, UP, true); });
         tools.querySelectorAll('[data-cad-scene]').forEach((b) => { b.hidden = false; });
         tools.querySelector('[data-cad-export-menu]').parentElement.hidden = !canExport;
 
@@ -2132,12 +2379,19 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             item.dataset.value = value;
             return item;
         });
+        // The button has the icon of the one that is picked.
+        function showStyle() {
+            styleItems.forEach((item) => item.setAttribute('aria-checked', String(item.dataset.value === style)));
+            const opener = displayMenu.previousElementSibling;
+            morph(opener, icons.tools[style]);
+            opener.title = `How the model is drawn: ${STYLES.find(([value]) => value === style)[1]}`;
+        }
         function setStyle(value) {
             style = value;
-            styleItems.forEach((item) => item.setAttribute('aria-checked', String(item.dataset.value === value)));
+            showStyle();
             restyle();
         }
-        styleItems.forEach((item) => item.setAttribute('aria-checked', String(item.dataset.value === style)));
+        showStyle();
         displayMenu.append(el('span', 'cad-menu-line'));
         menuItem(displayMenu, 'Capture image', 'menuitem', capture, 'Save the view as a PNG', icons.tools.capture);
 
@@ -2938,59 +3192,67 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             return true;
         });
 
-        // What Ctrl (or Cmd) does with a key, as in other programs, while the
-        // pointer is over the viewer: A selects every body that is shown, Z
-        // takes back the last move of a part or the last thing hidden or shown,
-        // and Shift+Z or Y does it again. Whether it was one of them.
-        function withCtrl(key, shift) {
-            if (key === 'a' && !shift) {
-                // The gap check takes all of them when none is picked.
-                if (gaps.on) { gaps.back(); return true; }
-                const shown = [...everyBody, ...earlier].map(({ object }) => object).filter((object) => isShown(object) && within(object));
-                viewLast = false;
-                chosen.take([...new Set(shown.map(rowOf))]);
-                return true;
-            }
-            if (key !== 'z' && (key !== 'y' || shift)) return false;
-            // (Not under a drag that is going on.)
-            if (!gizmo.dragging) { if (key === 'y' || shift) past.redo(); else past.undo(); }
+        // The keys, which work while the pointer is over the viewer.
+        function selectAll() {
+            // The gap check takes all of them when none is picked.
+            if (gaps.on) { gaps.back(); return; }
+            const shown = [...everyBody, ...earlier].map(({ object }) => object).filter((object) => isShown(object) && within(object));
+            viewLast = false;
+            chosen.take([...new Set(shown.map(rowOf))]);
+        }
+        function toggleChosen() {
+            // When the view was clicked after the browser, what was
+            // clicked there stands for the body it is on. Its marks go, as
+            // they would float in the air, and the body stays chosen so V
+            // shows it again.
+            const clicked = viewLast ? [...new Set(picks.map(({ object }) => rowOf(object.parent)).filter(Boolean))] : [];
+            if (!chosen.toggle(clicked.length ? clicked : undefined)) return false;
+            if (clicked.length) setPicks([]);
             return true;
         }
-
-        // G, H, S, O, E, I and V, like F, while the pointer is over the viewer.
-        document.addEventListener('keydown', (event) => {
-            if (event.altKey || isTyping(event.target) || !viewerKeys()) return;
-            const key = event.key.toLowerCase();
-            if (event.metaKey || event.ctrlKey) {
-                if (!withCtrl(key, event.shiftKey)) return;
-            } else if (event.repeat) return;
-            else if (key === 'g' && measure.clearances) setGaps(!gaps.on);
-            else if (key === 'h' && gaps.on) gaps.toggleLabels();
-            else if (key === 's') setSection(!cut.plane);
-            else if (key === 'o') setOverhang(!overhang.on);
-            else if (key === 'i' && (selected || isolated)) setIsolate(!isolated);
-            else if (key === 'e') setExplode(!explode.on);
-            else if (key === 'v') {
-                // When the view was clicked after the browser, what was
-                // clicked there stands for the body it is on. Its marks go, as
-                // they would float in the air, and the body stays chosen so V
-                // shows it again.
-                const clicked = viewLast ? [...new Set(picks.map(({ object }) => rowOf(object.parent)).filter(Boolean))] : [];
-                if (!chosen.toggle(clicked.length ? clicked : undefined)) return;
-                if (clicked.length) setPicks([]);
-            }
-            else return;
-            // Taken before any keys of the page around the viewer, as F is.
-            event.preventDefault();
-            event.stopPropagation();
-        }, { capture: true, signal: stop.signal });
+        // (Not under a drag that is going on.)
+        const undo = () => { if (!gizmo.dragging) past.undo(); };
+        const redo = () => { if (!gizmo.dragging) past.redo(); };
+        designKeys = [
+            { title: 'View', keys: { F: ['Fit what is selected, or all of it', fitShown], ...turning.keys } },
+            {
+                title: 'Inspect',
+                keys: {
+                    ...(measure.clearances && {
+                        G: ['Tolerances', () => setGaps(!gaps.on)],
+                        H: ['Labels, while Tolerances is open', () => { if (!gaps.on) return false; gaps.toggleLabels(); return true; }],
+                    }),
+                    S: ['Section analysis', () => setSection(!cut.plane)],
+                    O: ['Overhangs', () => setOverhang(!overhang.on)],
+                    E: ['Exploded view', () => setExplode(!explode.on)],
+                },
+            },
+            {
+                title: 'Selection',
+                keys: {
+                    'Ctrl+A': ['Select all that is shown', selectAll],
+                    V: ['Hide or show the selected', toggleChosen],
+                    I: ['Isolate the selected, or show all', () => { if (!selected && !isolated) return false; setIsolate(!isolated); return true; }],
+                    'Ctrl+Z': ['Undo', undo],
+                    'Ctrl+Shift+Z': ['Redo', redo],
+                    'Ctrl+Y': ['Redo', redo],
+                },
+            },
+        ];
+        others.mouse = [
+            { title: 'Mouse', keys: { Click: ['Measure a face, an edge or a point'], 'Double click': ['Pick up a part to move'],
+                'Shift+Drag right': ['Select the bodies inside a box'], 'Shift+Drag left': ['Select the bodies it touches'], ...TURNING, 'Shift+Drag': null, 'Ctrl+Drag': ['Move the view'] } },
+            { title: `Mouse in the ${app.pane || 'Browser'} list`, keys: { 'Shift+Click': ['Select all from the last one to here'], 'Ctrl+Click': ['Add one, or take it out'] } },
+        ];
+        help.again();
 
         // The cube is drawn as big as the page has the rest (`--cad-scale`).
         let cubeSize = 0;
+        const CUBE = 168;
         function resize() {
             const scale = Number.parseFloat(getComputedStyle(stage).getPropertyValue('--cad-scale')) || 1;
-            if (cubeSize !== Math.round(104 * scale)) {
-                cubeSize = Math.round(104 * scale);
+            if (cubeSize !== Math.round(CUBE * scale)) {
+                cubeSize = Math.round(CUBE * scale);
                 cubeRenderer.setSize(cubeSize, cubeSize);
             }
             const width = stage.clientWidth;
@@ -3540,10 +3802,20 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             cleanups.push(() => held.abort());
             if (event.currentTarget === strip) move(event);
         };
+        // What the keys do once the marker has them: the step each goes to.
+        const MARKER = {
+            Left: ['One step back', () => at - 1],
+            Right: ['One step forward', () => at + 1],
+            Home: ['To the start', () => 0],
+            End: ['To the end', () => total],
+        };
+        others.timeline = { title: 'Timeline, after a click on its marker', keys: MARKER };
+        if (player) others.mouse[0].keys['Right click'] = ['Play speed, on the play button'];
+        help.again();
         marker.addEventListener('pointerdown', drag);
         strip.addEventListener('pointerdown', drag);
         marker.addEventListener('keydown', (event) => {
-            const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: total }[event.key];
+            const to = MARKER[nameOf(event.key)]?.[1]();
             if (to === undefined) return;
             event.preventDefault();
             event.stopPropagation();

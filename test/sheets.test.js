@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inTree } from '../viewer/src/boards/sheet.js';
 import { readKiCad } from '../viewer/src/boards/reader.js';
-import { roomFor } from '../viewer/src/boards/space.js';
+import { roomFor } from '../viewer/src/dom.js';
 import { caretOf, unfold } from '../viewer/src/tree.js';
 import { deepSchematic } from './boards.js';
 

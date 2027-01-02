@@ -139,7 +139,6 @@ export function describe(panel, { title, detail, facts = [], lists = [], note },
     if (note) body.append(el('p', 'cad-dialog-note', note));
     panel.replaceChildren(head, body);
     panel.hidden = false;
-    panel.scrollTop = 0;
 }
 
 // A toolbar button that stays down.

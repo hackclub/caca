@@ -3,7 +3,8 @@ import * as THREE from 'three';
 // The colours in the 3D view. Each is a CSS variable, set on the viewer or
 // anything around it, so a page themes the view with the same stylesheet as
 // everything else; the panels' own colours are in viewer.css. Values are hex or
-// rgb(). docs/theming.md lists them all.
+// rgb(). docs/theming.md lists them all. One that isn't set is the colour given here, or
+// that of the panels' variable after it.
 const VARIABLES = {
     // A body whose file gives it no colour, and every body's edges.
     body: ['--cad-3d-body', '#a0a0a0'],
@@ -40,16 +41,19 @@ const VARIABLES = {
     originPlane: ['--cad-3d-origin-plane', '#e0a030'],
     grid: ['--cad-3d-grid', '#34485d'],
     gridMajor: ['--cad-3d-grid-major', '#46607a'],
-    cube: ['--cad-3d-cube', '#d9dee4'],
-    cubeRim: ['--cad-3d-cube-rim', '#b9c1ca'],
-    cubeEdge: ['--cad-3d-cube-edge', '#7d8792'],
-    cubeText: ['--cad-3d-cube-text', '#3b4148'],
+    // The view cube, which looks like the panels unless it is given colours of its own.
+    cube: ['--cad-3d-cube', '#1c2024', '--cad-panel-solid'],
+    cubeTop: ['--cad-3d-cube', '#262b30', '--cad-head'],
+    cubeRim: ['--cad-3d-cube-rim', '#434b53', '--cad-line-soft'],
+    cubeEdge: ['--cad-3d-cube-edge', '#838d96', '--cad-ink-3'],
+    cubeText: ['--cad-3d-cube-text', '#edf0f2', '--cad-ink'],
     hover: ['--cad-3d-hover', '#4aa3e8'],
 };
 
 function read(element) {
     const style = getComputedStyle(element);
-    return Object.fromEntries(Object.entries(VARIABLES).map(([name, [variable, otherwise]]) => [name, style.getPropertyValue(variable).trim() || otherwise]));
+    const of = (variable) => (variable ? style.getPropertyValue(variable).trim() : '');
+    return Object.fromEntries(Object.entries(VARIABLES).map(([name, [variable, otherwise, panels]]) => [name, of(variable) || of(panels) || otherwise]));
 }
 
 // The colours at `element` now. `paint(material, name)` gives a material one

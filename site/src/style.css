@@ -30,7 +30,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .bar {
     display: flex;
     align-items: center;
-    gap: 14px;
+    --bar-gap: 14px;
+    gap: var(--bar-gap);
     min-width: 0;
     padding: 7px 14px;
     border-bottom: 1px solid var(--line);
@@ -46,23 +47,50 @@ a { color: inherit; text-underline-offset: 3px; }
 /* Beside a kind of file that is only newly read. */
 .beta { flex: none; padding: 0 5px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-2); font-size: 0.75em; line-height: 1.35; vertical-align: 0.08em; }
 .bar-summary { flex: 0 1 auto; overflow: hidden; color: var(--ink-2); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.bar-button { margin-left: auto; }
-.bar-theme { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14px; white-space: nowrap; }
-.bar-button:is([hidden]) + .bar-theme { margin-left: auto; }
+#another { margin-left: auto; }
+#another[hidden] + .bar-theme { margin-left: auto; }
 
-.bar-button,
-.bar-theme select {
+/* On the colour behind the view, so that they stand out from the bar. */
+.bar-button {
     padding: 3px 10px;
     border: 1px solid var(--line);
     border-radius: 3px;
-    background: var(--paper);
+    background: var(--film);
     color: var(--ink);
     font-size: 14px;
     white-space: nowrap;
     cursor: pointer;
 }
-.bar-theme select { padding: 3px 4px; }
-.bar-button:hover, .bar-theme select:hover { border-color: var(--ink-2); }
+.bar-button[aria-expanded="true"] { border-color: var(--red); }
+/* A button with only an icon: as tall as the words beside it, and as near to the last
+   button as those of the viewer's toolbar are to each other. */
+.bar-icon { display: inline-flex; flex: none; align-items: center; margin-left: calc(5px - var(--bar-gap)); padding: 3px 7px; }
+.bar-icon::before { content: '\200b'; }
+
+/* The theme's icon. Auto is a disc that is half light and half dark, and any theme without
+   an icon of its own shows that too. By day the disc is small, with rays around it, and by
+   night it has a bite out of it. */
+.theme-disc { fill: currentColor; }
+.theme-ring, .theme-rays { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
+.theme-rays { transform: rotate(-90deg) scale(0); }
+.theme-disc, .theme-ring, .theme-rays { transform-origin: 8px 8px; }
+.theme-bite { transform: translate(11px, -9px); }
+[data-picked="light"] :is(.theme-disc, .theme-ring) { transform: scale(0.53); }
+[data-picked="light"] .theme-rays { transform: none; }
+[data-picked="dark"] .theme-bite { transform: translate(3.2px, -2.6px); }
+:is([data-picked="light"], [data-picked="dark"]) .theme-half { transform: translateX(-9px); }
+:is([data-picked="light"], [data-picked="dark"]) .theme-ring { opacity: 0; }
+/* It moves only once pressed, not as the page opens. */
+@media (prefers-reduced-motion: no-preference) {
+    .was-pressed :is(.theme-disc, .theme-ring, .theme-rays, .theme-bite, .theme-half) { transition: transform 450ms cubic-bezier(0.3, 1.3, 0.5, 1), opacity 250ms ease; }
+}
+
+/* The button for the shortcuts is no use without a keyboard. ? still opens the list. */
+.bar-keys { --cad-key-cut: var(--film); }
+@media (hover: none) and (pointer: coarse) { .bar-keys { display: none; } }
+/* Among several files it keeps its place while one opens, so that the bar doesn't move. */
+@media (hover: hover) { body:has(.view:not(.is-one, [hidden])) .bar-keys[hidden] { display: inline-flex !important; visibility: hidden; } }
+.bar-button:hover { border-color: var(--ink-2); }
 
 /* ---------- the start page: an empty drawing sheet with its title block ---------- */
 
@@ -188,7 +216,7 @@ a { color: inherit; text-underline-offset: 3px; }
     .drop-note { font-size: 17px; }
     .phantom { width: min(74%, 300px); margin-bottom: 14px; }
     .block { align-self: stretch; border-left: 0; }
-    .bar { gap: 10px; padding: 6px 10px; }
+    .bar { --bar-gap: 10px; padding: 6px 10px; }
     .bar-summary { display: none; }
 }
 @media (max-height: 720px) and (min-width: 861px) { .phantom { width: 260px; margin-bottom: 12px; } }
@@ -377,7 +405,8 @@ a { color: inherit; text-underline-offset: 3px; }
 summary.callout-title { cursor: pointer; list-style: none; }
 summary.callout-title::-webkit-details-marker { display: none; }
 summary.callout-title::after { content: ''; width: 7px; height: 7px; margin: 0 4px 0 auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
-[open] > summary.callout-title::after { transform: rotate(45deg); }
+[open]:not(.is-closing) > summary.callout-title::after { transform: rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) { summary.callout-title::after { transition: transform 40ms ease-out; } }
 .markdown hr { height: 0; margin: 1.8em 0; border: 0; border-top: 1px solid var(--line); }
 .markdown img { max-width: 100%; height: auto; }
 .markdown-table { overflow-x: auto; }
@@ -396,3 +425,14 @@ summary.callout-title::after { content: ''; width: 7px; height: 7px; margin: 0 4
 .hljs-deletion { color: var(--red); }
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: 600; }
+
+/* As the viewer's own buttons and rows answer the pointer. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    :is(.bar-button, .block-button, .csv-cell-close, .csv tbody tr > *) {
+        transition: 140ms ease-out;
+        transition-property: color, background-color, border-color, filter;
+    }
+    :is(.bar-button, .block-button, .csv-cell-close):hover, .csv tbody tr:hover > * { transition-duration: 50ms; }
+    .bar-icon > svg { transition: transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+    .bar-icon:hover > svg { transform: scale(1.12); }
+}

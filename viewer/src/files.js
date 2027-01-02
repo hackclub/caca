@@ -1,12 +1,15 @@
 import { boardFiles, boardOf, isBoardFile, modelFinder } from './boards/files.js';
 import { el, showText } from './dom.js';
+import { foldable } from './fold.js';
 import { filesSidebar } from './files-sidebar.js';
 import { iconSet } from './icons.js';
 import { kritaPicture } from './krita.js';
 import { player } from './media.js';
+import { isSearching, isTyping } from './keys.js';
 import { betaTag, kindOf } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { looksLikeText, saysDesign, textOf } from './sniff.js';
+import { plainShortcuts } from './shortcuts.js';
 import { mount } from './viewer.js';
 
 // Files that come together, such as an archive's: a list of them by folder,
@@ -70,17 +73,25 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
     let url = null;
     let viewer = null;
     let stop = null;
+    const closing = new AbortController();
     const handle = {
         destroy() {
             if (gone) return;
             gone = true;
             viewer?.destroy();
             stop?.();
+            closing.abort();
             if (url) URL.revokeObjectURL(url);
             box.remove();
         },
     };
 
+    // (Only among other files, which there are keys for.)
+    const plain = () => {
+        if (!options.listKeys) return;
+        const isHere = () => options.fullPage === false || host.matches(':hover') || host.contains(document.activeElement);
+        plainShortcuts({ stage: box, own: options.shortcutsButton, listKeys: options.listKeys, isHere, signal: closing.signal });
+    };
     const showDesign = () => {
         const stage = el('div', 'cad-file-stage');
         box.append(stage);
@@ -99,6 +110,7 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
 
     if (kind.cannot) {
         box.append(el('p', 'cad-files-status', kind.cannot));
+        plain();
         return handle;
     }
 
@@ -129,6 +141,7 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
             if (kind.board && isBoardFile(kind, bytes)) { await showBoard(bytes); return; }
             if (kind.app && (saysDesign(bytes) || !looksLikeText(bytes.subarray(0, TEXT_LIMIT), bytes.length > TEXT_LIMIT))) { showDesign(); return; }
             box.append(body);
+            plain();
             // A long table would take a while to show as text first.
             if (kind.table && options.renderText && bytes.length <= TABLE_LIMIT) {
                 const text = textOf(bytes);
@@ -162,12 +175,14 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
     if (kind.media) {
         const body = el('div', kind.media.startsWith('video/') ? 'cad-file-media' : 'cad-file-media is-sound');
         box.append(body);
+        plain();
         blobOf(entry).then((blob) => { if (!gone) stop = player(body, blob, { kind, name: entry.name, say }); }).catch(failed);
         return handle;
     }
 
     const body = el('div', 'cad-file-image');
     box.append(body);
+    plain();
     // An SVG can carry scripts. In an <img> they don't run, but a blob: address
     // is this site's own, so opening the picture in a tab would run them here; a
     // data: address can't be opened as a page.
@@ -381,8 +396,10 @@ export function mountFiles(host, collection, options = {}) {
         sidebar?.select(entry);
         current?.destroy();
         preview.hidden = false;
+        // (The list of shortcuts has the search too. Only its words: it is done here.)
+        const listKeys = sidebar && { title: 'Files', keys: { '/': ['Search the files'] } };
         const more = joined && { open: (how) => entry.open({ sibling: siblingOf(entry, () => entries), ...how }) };
-        current = previewEntry(preview, entry, { ...options, ...more }, entries);
+        current = previewEntry(preview, entry, { ...options, listKeys, ...more }, entries);
     }
     const canShow = (entry) => entry && !entry.encrypted && !isArchive(entry) && howShown(entry);
 
@@ -466,6 +483,7 @@ export function mountFiles(host, collection, options = {}) {
             if (archive && archive.size !== null) head.append(el('span', 'cad-files-size', sizeText(archive.size)));
             const children = el('ul', 'cad-files-children');
             details.append(head, children);
+            foldable(details);
             item.append(details);
             into.append(item);
             const here = [...path, name];
@@ -484,7 +502,11 @@ export function mountFiles(host, collection, options = {}) {
             const fill = () => { if (!children.firstChild) render(folder.folders.get(name), children, here, top); };
             folders.set(here.join('/'), () => { fill(); details.open = true; });
             if (details.open || entries.length <= MANY) fill();
-            else details.addEventListener('toggle', fill, { once: true });
+            else {
+                details.addEventListener('toggle', fill, { once: true });
+                // (Pressed, it has to be in there before it slides open.)
+                head.addEventListener('click', fill, { once: true, capture: true });
+            }
         }
         for (const entry of folder.files.sort((a, b) => byName(a.name, b.name))) {
             const item = el('li', 'cad-files-node');
@@ -534,6 +556,26 @@ export function mountFiles(host, collection, options = {}) {
         const can = (entry) => isArchive(entry) || Boolean(howShown(entry));
         sidebar = filesSidebar(pane, list, { entries, suggested, icons, show: pick, can, isArchive, sizeText, notes: options.keyFiles.notes ?? 0 });
     }
+    // A / goes to the search box while the pointer is over the list or the file, or the
+    // keyboard is in it, as with the viewers' own keys.
+    document.addEventListener('keydown', (event) => {
+        if (!sidebar || !isSearching(event) || isTyping(event.target)) return;
+        const isHere = options.fullPage === false || box.matches(':hover') || box.contains(document.activeElement);
+        // (Nor behind a viewer that fills the page.)
+        if (!isHere || box.querySelector('.is-fullpage')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        sidebar.search();
+    }, { capture: true, signal: closing.signal });
+    // A row that was clicked doesn't keep the arrows once the pointer is over the file,
+    // where they turn the view. One that the keyboard went to does.
+    let clicked = false;
+    pane.addEventListener('pointerdown', () => { clicked = true; });
+    pane.addEventListener('keydown', () => { clicked = false; });
+    preview.addEventListener('pointerenter', () => {
+        const at = document.activeElement;
+        if (clicked && pane.contains(at) && !isTyping(at)) at.blur();
+    });
     describe();
     // The assembly, or the one model, that the files are for.
     if (canShow(suggested)) {

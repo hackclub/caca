@@ -17,6 +17,7 @@ Set these on `.cad-root`, in a stylesheet that comes after `viewer.css`.
 | `--cad-line`, `--cad-line-soft` | borders. The first is also the empty part of the loading bar, and the browser's scrollbar |
 | `--cad-ink`, `--cad-ink-2`, `--cad-ink-3` | text, from strongest to faintest. The faintest is also the browser's scrollbar with the pointer over the list |
 | `--cad-hover` | a row or button under the pointer |
+| `--cad-field` | the search box and tabs over a list of files. They have no colour of their own without it |
 | `--cad-pick`, `--cad-pick-line` | what is selected: its background, and its outline, the marker on the timeline and the loading bar |
 | `--cad-warn` | "no timeline" and the like |
 | `--cad-shadow` | under floating panels. A `box-shadow` |
@@ -36,7 +37,7 @@ The 3D view takes hex or `rgb()`:
 | `--cad-3d-overlap`, `--cad-3d-touching`, `--cad-3d-tight`, `--cad-3d-close`, `--cad-3d-loose` | the gap check: parts that overlap, that touch, that are under 0.1 mm apart, under 0.3 mm, and under 0.5 mm |
 | `--cad-3d-x`, `--cad-3d-y`, `--cad-3d-z`, `--cad-3d-origin`, `--cad-3d-origin-plane` | the axes and the origin |
 | `--cad-3d-grid`, `--cad-3d-grid-major` | the ground grid |
-| `--cad-3d-cube`, `--cad-3d-cube-rim`, `--cad-3d-cube-edge`, `--cad-3d-cube-text`, `--cad-3d-hover` | the view cube, and the part of it under the pointer |
+| `--cad-3d-cube`, `--cad-3d-cube-rim`, `--cad-3d-cube-edge`, `--cad-3d-cube-text`, `--cad-3d-hover` | the view cube, which has the panels' colours unless you set these, and the part of it under the pointer |
 
 Circuit boards and schematics take any CSS colour:
 
@@ -87,6 +88,7 @@ To show another logo, pass it in `icons.exports`.
 A theme is one block in `site/src/themes.css`. To add one:
 
 1. Copy the `:root[data-theme="dark"]` block, give it a new name and change the values.
-2. Add an `<option>` with that name to the list in `site/index.html`.
+2. Add that name, and the word for its tooltip, to `THEMES` in `site/src/theme-choice.js`. The button in the bar goes through that list.
+3. Draw its icon in `site/src/style.css`, with rules for `[data-picked="<name>"]` beside those for day and night. Without them the button shows auto's icon.
 
 The page and the viewer both take their colours from it.

@@ -31,7 +31,8 @@ const zip = (name, files) => file(name, zipOf(Object.fromEntries(Object.entries(
 const picture = (page, name) => page.screenshot({ path: `${PICTURES}/${name}.png` });
 const summary = (page) => page.locator('.cad-file-summary').textContent();
 const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
-const panel = (page) => page.getByRole('dialog', { name: 'Selected' }).filter({ visible: true });
+// (One that is fading out is closed already.)
+const panel = (page) => page.locator('[role="dialog"][aria-label="Selected"]:not([hidden])').filter({ visible: true });
 
 // Until the view that shows has been drawn, and its picture has settled.
 async function drawn(page) {
@@ -320,6 +321,32 @@ describe('circuit boards', () => {
         await picture(page, 'ibom-resized');
         await edge.dblclick();
         assert.equal(await height(), before);
+        await done(page);
+    });
+
+    test('? lists the keys of the view that is open', async () => {
+        const page = await visit(zip('blinky.zip', kicadProject()));
+        const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+        await page.keyboard.press('Shift+?');
+        await list.waitFor();
+        assert.match(await list.textContent(), /Top copperPage Up/);
+        const [box, stage] = [await list.boundingBox(), await page.locator('.cad-stage').boundingBox()];
+        assert.ok(box.x >= stage.x && box.y >= stage.y && box.x + box.width <= stage.x + stage.width && box.y + box.height <= stage.y + stage.height, JSON.stringify({ box, stage }));
+        await picture(page, 'shortcuts-board');
+        await page.keyboard.press('Alt+3');
+        await drawn(page);
+        assert.match(await list.textContent(), /Hide or show the selectedV/);
+        await page.keyboard.press('Escape');
+        await list.waitFor({ state: 'hidden' });
+        // The site has the button in the bar at the top, and nowhere else.
+        const button = page.getByRole('button', { name: 'Keyboard shortcuts' });
+        assert.equal(await button.count(), 1);
+        await page.locator('.bar #shortcuts').click();
+        await list.waitFor();
+        await button.click();
+        await list.waitFor({ state: 'hidden' });
+        await page.click('#another');
+        assert.equal(await page.locator('#shortcuts').isVisible(), false);
         await done(page);
     });
 

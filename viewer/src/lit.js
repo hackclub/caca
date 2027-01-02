@@ -50,19 +50,26 @@ export function rimOf(corners) {
     return out;
 }
 
+// three.js draws a point as a square, and all of it as far off as its middle. This has it come
+// nearer by so many pixels, its own width or more, so that what it is on doesn't cut into it.
+// It stays where it is on the screen, and never comes so near that it is clipped.
+export const comeNearer = (shader, pixels) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+                bool isWide = isPerspectiveMatrix(projectionMatrix);
+                float ahead = ${pixels.toFixed(1)} / (scale * projectionMatrix[1][1]) * (isWide ? -mvPosition.z : 1.0);
+                if (isWide) ahead = min(ahead, -mvPosition.z * 0.5);
+                vec4 nearer = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + ahead, 1.0);
+                if (gl_Position.z > -gl_Position.w) gl_Position.z = max(nearer.z / nearer.w, -1.0) * gl_Position.w;`);
+};
+
 // A point: a see-through disc with a line round it, and a dark rim around that.
 // `colour` is one of the theme's, and `through` is for one that is seen through
 // what is in front. Both are for the same THREE.Points.
 export function dotMaterials(paint, colour, { through = false } = {}) {
     return [['litRim', 13, 1.2, 0], [colour, 11, 1.5, 0.65]].map(([name, size, line, inside]) => {
         const material = paint(new THREE.PointsMaterial({ size, sizeAttenuation: false, depthTest: !through, depthWrite: false, transparent: true, toneMapped: false }), name);
-        // three.js draws a point as a square, and all of it as far off as its
-        // middle. It comes nearer by its own width, so that what it is on
-        // doesn't cut into it.
         material.onBeforeCompile = (shader) => {
-            shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-                vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, 13.0 / scale * gl_Position.w / projectionMatrix[1][1], 0.0));
-                gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
+            comeNearer(shader, 13);
             shader.fragmentShader = shader.fragmentShader.replace('#include <map_particle_fragment>', `
                 float away = length(gl_PointCoord - 0.5) * ${size.toFixed(1)};
                 float soft = fwidth(gl_PointCoord.x) * ${size.toFixed(1)};
